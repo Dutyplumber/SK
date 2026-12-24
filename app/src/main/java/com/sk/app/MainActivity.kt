@@ -13,10 +13,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import com.sk.app.data.model.Recipe
-import com.sk.app.data.model.SampleRecipes
-import com.sk.app.ui.recipe.RecipeDetailScreen
-import com.sk.app.ui.recipe.RecipeListScreen
 import com.sk.app.ui.theme.SkTheme
 
 class MainActivity : ComponentActivity() {

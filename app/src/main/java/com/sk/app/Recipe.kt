@@ -1,4 +1,4 @@
-﻿package com.sk.app.data.model
+package com.sk.app
 
 data class Recipe(
     val id: Int,

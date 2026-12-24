@@ -1,4 +1,4 @@
-package com.sk.app.data.model
+package com.sk.app
 
 /**
  * Demo data used while the app has no persistence layer yet.
