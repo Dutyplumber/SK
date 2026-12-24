@@ -15,7 +15,7 @@ jobs:
   build:
     name: Assemble and test
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
 
     steps:
       - name: Checkout
@@ -26,6 +26,14 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
+
+      # The project compiles against API 37.2 (compileSdk minorApiLevel),
+      # which is not preinstalled on the runner image — install it explicitly.
+      - name: Install Android SDK packages
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses > /dev/null
+          "$SDKMANAGER" "platforms;android-37.2" "build-tools;36.0.0" "platform-tools"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
