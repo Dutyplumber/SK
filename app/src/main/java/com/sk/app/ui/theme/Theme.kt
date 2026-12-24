@@ -79,16 +79,20 @@ private val DarkColorScheme = darkColorScheme(
  *
  * Dynamic color (Material You) is intentionally disabled: the app uses its own
  * pastel terracotta-peach palette on every device.
+ *
+ * [textScale] multiplies the four app text roles — see [TextRole].
  */
 @Composable
 fun SkTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
+    textScale: TextScaleStep = TextScaleStep.Default,
     content: @Composable () -> Unit
 ) {
     MaterialTheme(
         colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme,
-        typography = AppTypography,
-        shapes = AppShapes,
-        content = content
-    )
+        typography = scaledTypography(textScale),
+        shapes = AppShapes
+    ) {
+        ProvideTextStyles(textScale, content)
+    }
 }
