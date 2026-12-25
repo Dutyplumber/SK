@@ -14,8 +14,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -27,7 +25,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.tooling.preview.Preview
+import com.sc.app.R
 import com.sc.app.ui.components.ScListItem
 import com.sc.app.ui.components.ScTopAppBar
 import com.sc.app.ui.components.ScTopBarAction
@@ -92,7 +92,7 @@ fun RecipeBaseScreen(
                     // и с тем же зазором до правого края.
                     Spacer(Modifier.width(ScDimens.TopBarActionGap))
                     ScTopBarAction(
-                        icon = Icons.Filled.Add,
+                        painter = painterResource(R.drawable.sc_ic_add),
                         contentDescription = "Новый рецепт",
                         onClick = onAddRecipeClick,
                     )
@@ -114,8 +114,8 @@ fun RecipeBaseScreen(
                 onValueChange = { query = it },
                 // The typed text uses the item title role — one step bigger than
                 // the placeholder, so what the user has entered reads first.
-                textStyle = ScText.itemTitle,
-                placeholder = { Text("Поиск по названию или категории", style = ScText.itemSubtitle) },
+                textStyle = ScText.listPositions,
+                placeholder = { Text("название или категория", style = ScText.main) },
                 singleLine = true,
                 shape = searchShape,
                 colors = textFieldColors(),
@@ -157,7 +157,7 @@ fun RecipeBaseScreen(
             if (visible.isEmpty()) {
                 Text(
                     text = "Ничего не найдено",
-                    style = ScText.itemSubtitle,
+                    style = ScText.main,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(
                         start = ScDimens.ScreenPadding,
@@ -174,7 +174,6 @@ fun RecipeBaseScreen(
                     items(visible, key = { it.id }) { recipe ->
                         ScListItem(
                             title = recipe.title,
-                            subtitle = recipe.category,
                             // Tapping a row opens the recipe; the screen does
                             // not know how that navigation happens.
                             onClick = { onRecipeClick(recipe) },

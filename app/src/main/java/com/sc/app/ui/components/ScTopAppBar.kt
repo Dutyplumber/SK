@@ -7,9 +7,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -22,7 +19,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.res.painterResource
+import com.sc.app.R
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -74,7 +73,7 @@ fun ScTopAppBar(
                         text = " ($note)",
                         // The ingredient role: the note is a label next to
                         // the name, not fine print.
-                        style = ScText.itemTitle,
+                        style = ScText.listPositions,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         modifier = Modifier.alignByBaseline(),
@@ -86,14 +85,15 @@ fun ScTopAppBar(
             when {
                 onBackClick != null -> IconButton(onClick = onBackClick) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        // Жирная иконка (Material Symbols wght700) в drawable.
+                        painter = painterResource(R.drawable.sc_ic_arrow_back),
                         contentDescription = "Назад",
                         tint = MaterialTheme.colorScheme.onSurface,
                     )
                 }
                 onMenuClick != null -> IconButton(onClick = onMenuClick) {
                     Icon(
-                        imageVector = Icons.Filled.Menu,
+                        painter = painterResource(R.drawable.sc_ic_menu),
                         contentDescription = "Меню",
                         tint = MaterialTheme.colorScheme.onSurface,
                     )
@@ -129,7 +129,7 @@ fun ScTopAppBar(
  */
 @Composable
 fun ScTopBarAction(
-    icon: ImageVector,
+    painter: Painter,
     contentDescription: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -150,7 +150,7 @@ fun ScTopBarAction(
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            imageVector = icon,
+            painter = painter,
             contentDescription = contentDescription,
             tint = MaterialTheme.colorScheme.onSurface,
             // The glyph itself is the same size as the row icons — [ScDimens.TopBarIconSize],

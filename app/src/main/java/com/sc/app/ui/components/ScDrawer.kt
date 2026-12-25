@@ -195,7 +195,7 @@ fun ScNavigationDrawer(
                     ) {
                         Text(
                             text = "     Меню",
-                            style = ScText.heading,
+                            style = ScText.screenTitle,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                         // Pushes the logo all the way to the right edge of the sheet.
@@ -222,10 +222,6 @@ fun ScNavigationDrawer(
                         ScDrawerEntries.forEach { entry ->
                             ScListItem(
                                 title = entry.label,
-                                // Подписи в меню пока не показываем, но высоту
-                                // строки держим прежней — место под подпись
-                                // остаётся пустым (`keepSubtitleSpace`).
-                                subtitle = null,
                                 onClick = {
                                     scope.launch { drawerState.close() }
                                     onEntryClick(entry)

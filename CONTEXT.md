@@ -56,8 +56,8 @@ Android-приложение-справочник рецептов. Три эк�
 | Навигация | **Navigation 3** (`androidx.navigation3` 1.2.2, `NavDisplay` + `rememberNavBackStack`) |
 | Настройки | Preferences **DataStore** 1.3.0 |
 | Сериализация | kotlinx-serialization-core **1.7.3** (не 1.13 — та требует Kotlin 2.4) |
-| Иконки | `material-icons-core` (сейчас только `Icons.Filled.Menu`) |
-| Шрифт | **Onest** (в `res/font/onest_{regular,medium,semibold,bold}.ttf`) |
+| Иконки | Свои vector-drawable `res/drawable/sc_ic_*.xml` (Material Symbols `wght700`, viewport 960, `<group android:translateY="960">`): `menu, arrow_back, add, delete, edit, share, refresh, close, check`. `material-icons-core` больше не используется в коде (зависимость в gradle осталась) |
+| Шрифт | **Wix Madefor Display** — вариативный `res/font/wix_madefor_variable.ttf` (`wght` 400..800), `WixMadeforFamily` в `Font.kt` через `FontVariation.weight(...)` (API 26+), fallback на API 24–25 |
 
 `local.properties` в `.gitignore` (у него `sdk.dir=D:\AndrooidSDK` — **две «о»**).
 
@@ -75,9 +75,9 @@ app/src/main/java/com/sc/app/
     ├── App.kt                — корень: тема + фон + drawer + NavDisplay + файлпикеры
     ├── PersistableCreateDocument.kt — свой контракт CreateDocument с persistable-грантом
     ├── components/
-    │   ├── ScTopAppBar.kt    — шапка (hamburger или стрелка назад, note в скобках) + ScTopBarAction
-│   └── ScListItem.kt     — карточка-строка (title/subtitle/trailing/onClick); без подписи —
-│                           та же высота, заголовок по центру (SingleLineTitle)
+    │   ├── ScTopAppBar.kt    — шапка (hamburger или стрелка назад, note в скобках) + ScTopBarAction(painter)
+    │   └── ScListItem.kt     — карточка-строка: только title (+onClick); subtitle/trailing удалены,
+    │                           `maxLines = 2`, высота — `ScDimens.ListItemPaddingV`
     ├── ScAutoScroll.kt     — scBringCursorIntoView, rememberImeVisible/BottomPx, ImplicitBlurOnImeHide
     ├── model/
     │   ├── Recipe.kt         — Recipe, Ingredient, RecipeCategories, RecipeUnits
@@ -96,9 +96,9 @@ app/src/main/java/com/sc/app/
     │   └── OptionsScreen.kt  — «Опции»: размер текста + база рецептов
     └── theme/
         ├── Color.kt          — палитра (только light) + градиент + ScInputBackground + ScFabContainer
-        ├── Font.kt           — OnestFamily
+        ├── Font.kt           — WixMadeforFamily (вариативный wght 400..800)
         ├── Type.kt           — полная M3-шкала (всё SemiBold)
-        ├── TextTypes.kt      — 5 ролей текста + TextScaleStep + ScText + scaledTypography
+        ├── TextTypes.kt      — 6 ролей текста + tracking + TextScaleStep + ScText + scaledTypography
         ├── Theme.kt          — ScTheme: lightColorScheme + LocalRippleConfiguration (рипл выкл.)
         ├── Shape.kt          — M3 shapes
         ├── ScDimens.kt       — ВСЕ отступы приложения
@@ -166,22 +166,34 @@ Ripple в приложении выключен глобально (`LocalRipple
 **Диалоги** — не M3 `AlertDialog`, а свой `ScDialog`: `Dialog(...)` (из
 `androidx.compose.ui.window`) + `ScCard` с `CardRadius` и той же тенью;
 кнопки — `ScPressSurface` full-width, **вертикально** (пересчёт → отмена).
-Текст диалога: заголовок `ScText.screenTitle`, тело и кнопки —
-`ScText.itemTitle` SemiBold, цвет кнопок `onSurface` (чёрный).
+Текст диалога: заголовок `ScText.screenTitle`, тело — `ScText.main`, кнопки —
+`ScText.buttons`, цвет кнопок `onSurface` (чёрный). Одинаково на «Рецепте» и в редакторе.
 Токены: `DialogButtonPaddingH/V`, `DialogButtonGap`.
 
-### Текст — 5 ролей (`TextTypes.kt`)
+### Текст — 6 ролей (`TextTypes.kt`)
 
-Порядок по убыванию: **Название → Название экрана → Название предмета →
-Подпись предмета → Служебный мелкий**
+Порядок по убыванию размера: **Название рецепта → Название экрана → Позиции →
+Кнопки / Основной → Служебный мелкий**
 
-| Enum | Русское имя | Base | Weight |
-|---|---|---|---|
-| `Heading` | Название | **35** | SemiBold |
-| `ScreenTitle` | Название экрана | **28** | **Bold** |
-| `ItemTitle` | Название предмета | **24** | **Bold** |
-| `ItemSubtitle` | Подпись предмета | **21** | SemiBold |
-| `Caption` | Служебный мелкий | **16** | SemiBold |
+| Enum | label | Base | Weight | tracking |
+|---|---|---|---|---|
+| `RecipeTitle` | Название рецепта | **26** | ExtraBold | -1 |
+| `ScreenTitle` | Название экрана | **24** | ExtraBold | 0 |
+| `ListPositions` | Позиции | **23** | Bold | 0 |
+| `Buttons` | Кнопки | **22** | ExtraBold | 0 |
+| `Main` | Основной | **22** | SemiBold | 0 |
+| `Caption` | Служебный мелкий | **16** | SemiBold | 0 |
+
+- Роль `Heading` («Название») **удалена**; `ItemTitle`/`ItemSubtitle` переименованы в
+  `ListPositions`/`Main` (все вызовы `ScText.itemTitle/itemSubtitle` по проекту заменены).
+- Поле `label` — только для документации/подписей, в UI не выводится.
+- **Межбуквенный интервал**: `letterSpacing = (ScTextTracking + role.tracking).sp`.
+  `const val ScTextTracking: Float = 0f` (глобально на шрифт), `role.tracking` — поправка роли
+  (у `RecipeTitle` = -1f). `letterSpacing` не масштабируется `TextScaleStep`.
+- `scaledTypography`: headlineSmall←screenTitle, **titleMedium←screenTitle** (раньше heading),
+  bodyMedium/labelLarge←main, labelMedium/labelSmall←caption.
+- `RecipeTitle` — 26 sp ExtraBold, lineHeight 1.0, tracking -1; используется только для
+  названия рецепта в карточке под шапкой «Рецепта».
 
 `TextScaleStep` (переключатель «−15 / Норм / +15»):
 `Small(0.85f, "−15")`, `Default(1.0f, "Норм")`, `Large(1.15f, "+15")`.
@@ -189,16 +201,15 @@ Ripple в приложении выключен глобально (`LocalRipple
 
 | Роль | −15 | Норм | +15 |
 |---|---|---|---|
-| Название | 30 | 35 | 40 |
-| Название экрана | 24 | 28 | 32 |
-| Название предмета | 20 | 24 | 28 |
-| Подпись предмета | 18 | 21 | 24 |
+| Название рецепта | 22 | 26 | 30 |
+| Название экрана | 20 | 24 | 28 |
+| Позиции | 20 | 23 | 26 |
+| Кнопки | 19 | 22 | 25 |
+| Основной | 19 | 22 | 25 |
 | Служебный мелкий | 14 | 16 | 18 |
 
-В коде: `ScText.heading / screenTitle / itemTitle / itemSubtitle / caption`.
-`scaledTypography()` мапит слоты M3 (headlineSmall→ScreenTitle, titleMedium→Heading,
-bodyMedium/labelLarge→ItemSubtitle, labelMedium/labelSmall→Caption) — чтобы кнопки/поля/чипы
-менялись вместе с размером.
+В коде: `ScText.recipeTitle / screenTitle / listPositions / buttons / main / caption`.
+С `scaledTypography()` кнопки/поля/чипы меняются вместе с размером.
 
 ### Отступы — `ScDimens`
 
@@ -208,10 +219,11 @@ bodyMedium/labelLarge→ItemSubtitle, labelMedium/labelSmall→Caption) — чт
 | `TopGap` | 6.dp |
 | `SectionGap` | 6.dp |
 | `ItemGap` | 8.dp |
-| `CardPaddingH` / `CardPaddingV` | 16 / 14 dp |
+| `CardPaddingH` / `CardPaddingV` | 25 / 14 dp |
+| `ListItemPaddingV` | **22.dp** — свой вертикальный отступ карточки выдачи (ScListItem), не трогает остальные карточки |
 | `CardRadius` | 8.dp |
 | `ChipRadius` / `ChipShape` | 8.dp — одна форма на все «нажимаемые» поверхности |
-| `ChipPaddingH/V` | 5 / 6 dp |
+| `ChipPaddingH/V` | **15** / 6 dp (было 5 — чипы стали шире) |
 | `ButtonPaddingH/V` | 16 / 10 dp |
 | `DialogButtonPaddingH/V` | 24 / 16 dp |
 | `DialogButtonGap` | 8.dp |
@@ -225,7 +237,7 @@ bodyMedium/labelLarge→ItemSubtitle, labelMedium/labelSmall→Caption) — чт
 | Токен | Значение |
 |---|---|
 | `DetailIconSize` | 22.dp — карандаш и чекбокс |
-| `CheckTickStroke` | 4.dp — толщина штриха нарисованной галочки |
+| `CheckTickStroke` | **3.dp** — толщина штриха нарисованного плюсика в чекбоксе |
 | `CheckBoxPadding` | 2.dp — внутренний паддинг чекбокса |
 | `IngredientNameMaxWidth` | 180.dp — предел ширины названия |
 | `IngredientNameMaxLines` | 3 — до трёх строк, дальше `…` |
@@ -257,9 +269,9 @@ bodyMedium/labelLarge→ItemSubtitle, labelMedium/labelSmall→Caption) — чт
 ### Компоненты
 
 - **`ScCard(modifier, onClick, containerColor)`** — `shadow` + `clip(RoundedCornerShape(CardRadius))` + `background(surface или containerColor)`; при нажатии — тень 3 → 6 dp и белая заливка.
-- **`ScListItem(title, subtitle, trailing, onClick, containerColor)`** — `ScCard` + `Row`.
-- **`ScTopAppBar(title, onMenuClick, onBackClick, note, actions)`** — raised, скругление снизу 20 dp; `onBackClick` заменяет гамбургер на стрелку (`AutoMirrored.Filled.ArrowBack`); `note` — слово в скобках right после названия на той же базовой линии (`alignByBaseline()`), например «(пересчитан)». Заголовок — **одна строка**, при нехватке ширины обрезается многоточием (`weight(1f, fill = false)`), чтобы не выдавить `actions`.
-- **`ScTopBarAction(icon, contentDescription, onClick)`** — иконка-действие справа в шапке: голая иконка без подложки/тени/рипла (`Box` 48 dp с `clickable(indication = null)`, внутри `Icon` размером `TopBarIconSize` 22 dp), между иконками — `TopBarActionGap`.
+- **`ScListItem(title, onClick, containerColor)`** — `ScCard` + `Row`, **только заголовок** (`ScText.listPositions`); `subtitle`/`trailing` и `SingleLineTitle` удалены; `maxLines = 2`, `overflow = Ellipsis`, отступ по вертикали — `ScDimens.ListItemPaddingV`.
+- **`ScTopAppBar(title, onMenuClick, onBackClick, note, actions)`** — raised, скругление снизу 20 dp; `onBackClick` заменяет гамбургер на стрелку (`painterResource(R.drawable.sc_ic_arrow_back)`), меню — `sc_ic_menu`; `note` — слово в скобках right после названия на той же базовой линии (`alignByBaseline()`), `ScText.listPositions`, например «(пересчитан)». Заголовок — **одна строка**, при нехватке ширины обрезается многоточием (`weight(1f, fill = false)`), чтобы не выдавить `actions`.
+- **`ScTopBarAction(painter: Painter, contentDescription, onClick)`** — иконка-действие справа в шапке: голая иконка без подложки/тени/рипла (`Box` 48 dp с `clickable(indication = null)`, внутри `Icon(painter)` размером `TopBarIconSize` 22 dp), между иконками — `TopBarActionGap`. Принимает `Painter`, не `ImageVector` (с переходом на свои drawable).
 - **`ScPressSurface(modifier, shape, selected, enabled, containerColor, role, contentPadding, onClick, content)`** и **`ScPressLabel(text)`** — см. «Нажатие». Чипы, кнопки, FAB, диалоговые кнопки, чекбокс.
 - **`scPressArea(onClick)`** — модификатор для текста внутри карточки (имя ингредиента, граммовка).
 - **`textFieldColors()`** — поля: `ScInputBackground`, рамка прозрачная во всех состояниях.
@@ -275,11 +287,11 @@ bodyMedium/labelLarge→ItemSubtitle, labelMedium/labelSmall→Caption) — чт
 - Форма: `RoundedCornerShape(topEnd = 20.dp, bottomEnd = 20.dp)`.
 - Фон: `drawerContainerColor = Color.Transparent` + `clip(shape)` + `background(Brush.verticalGradient(TopLight..BottomLight))` — градиент как на экранах.
 - Шапка внутри листа: `Row(fillMaxWidth, CenterVertically, padding start/end = ScreenPadding, top = CardPaddingV, bottom = SectionGap)`:
-  - `Text("     Меню", style = ScText.heading)` — слева (с ведущими пробелами, чтобы отступить от края);
+  - `Text("     Меню", style = ScText.screenTitle)` — слева (роль `heading` удалена);
   - `Spacer(Modifier.weight(1f))`;
   - `Image(painterResource(R.drawable.sclogo), Modifier.size(LogoSize))` — справа.
   - **`LogoSize = 80.dp`** (константа в конце файла).
-- Пункты меню — `ScListItem` (title = label, **`subtitle = null`** — подписи скрыты; высота карточки та же, заголовок центрирован), **без подсветки выбранного** (просто кнопки; нажатие = просадка тени + белая заливка).
+- Пункты меню — `ScListItem(title)` (подписей нет вовсе — `subtitle` удалён из компонента), **без подсветки выбранного** (просто кнопки; нажатие = просадка тени + белая заливка).
 - `Column` с пунктами имеет `padding(top = ScDimens.DrawerHeaderGap)` — воздух между шапкой и списком.
 - `ScDrawerEntries`: «Старт», «База рецептов», «Новый рецепт» (`under = RecipeBaseKey`), «Опции». Поле `hint` в `DrawerEntry` есть, но не показывается — вернуть подписи = `subtitle = entry.hint`.
 - **`DrawerEntry(key, label, hint, under: NavKey? = null)`** — `under` — экран, который кладётся под запись. Разделы (`under = null`) — `backStack.clear(); add(key)`; «Новый рецепт» — `clear(); add(RecipeBaseKey); add(RecipeEditorKey)` — «назад» ведёт на базу.
@@ -357,7 +369,7 @@ bodyMedium/labelLarge→ItemSubtitle, labelMedium/labelSmall→Caption) — чт
   / `База не изменилась: N рецептов` (снекбар, свой `ScSnackbar` на `ScCard`).
   Компонент `DatabaseStatus(id: Long, message: String)` — id растёт, чтобы одинаковый
   текст показывался каждый раз.
-- Подпись под кнопками: `Посл. сохр.: dd.MM.yyyy HH:mm` (`ScText.itemSubtitle`).
+- Подпись под кнопками: `Посл. сохр.: dd.MM.yyyy HH:mm` (`ScText.main`).
 
 ## Экраны
 
@@ -369,23 +381,24 @@ bodyMedium/labelLarge→ItemSubtitle, labelMedium/labelSmall→Caption) — чт
   `sclogosolid` заливает её полностью и обрезан тем же радиусом, `ContentScale.Crop`),
   над ней `StartLogoTop` = 48 dp, под ней `StartButtonsTop` = 104 dp;
 - три `ScPressSurface`-кнопки шириной `StartButtonMaxWidth` = 280 dp по центру:
-  «База рецептов», «Рецепт», «Опции», текст `ScText.itemTitle` (как название рецепта в выдаче);
+  «База рецептов», «Рецепт», «Опции», текст `ScText.listPositions` (как название рецепта в выдаче);
 - в самом низу — подпись `ANVstudio.SmallyCook` (`ScText.caption`, `onSurfaceVariant`),
   почти вплотную к нижнему краю карточки (фикс. `StartFooterBottom` — иначе её выдавливает
   за карточку).
 - **Средняя кнопка — последний открытый рецепт** (`lastRecipeId` из DataStore):
-  её подпись — название рецепта (`ScText.itemTitle`, `maxLines = StartRecipeLabelMaxLines` = 2,
+  её подпись — название рецепта (`ScText.listPositions`, `maxLines = StartRecipeLabelMaxLines` = 2,
   дальше `…`); если рецепт не выбран/пропал — подпись «Рецепт не выбран», кнопка `enabled = false`
   (серая, не нажимается; отдельной карточки-сообщения нет). «База рецептов» → `RecipeBaseKey`,
   «Опции» → `OptionsKey`; `backStack.clear()` — разделы «равны».
 
 ### «База рецептов» (`RecipeBaseScreen.kt`)
-- `ScTopAppBar("База рецептов", onMenuClick, actions = { Spacer(width(TopBarActionGap)); ScTopBarAction(Icons.Filled.Add, "Новый рецепт", onAddRecipeClick) })` — «+» в шапке открывает «Редактор».
-- `OutlinedTextField` поиск (placeholder «Поиск по названию или категории»),
-  `textFieldColors()`, `shape = RoundedCornerShape(ScDimens.InputFieldRadius)`, `textStyle = ScText.itemTitle`.
+- `ScTopAppBar("База рецептов", onMenuClick, actions = { Spacer(width(TopBarActionGap)); ScTopBarAction(painterResource(R.drawable.sc_ic_add), "Новый рецепт", onAddRecipeClick) })` — «+» в шапке открывает «Редактор».
+- `OutlinedTextField` поиск: placeholder **«название или категория»** (убрали длинный текст),
+  `textStyle = ScText.listPositions`, placeholder — `ScText.main`,
+  `textFieldColors()`, `shape = RoundedCornerShape(ScDimens.InputFieldRadius)`.
 - Ряд чипов категорий — **`ScPressSurface` + `ScPressLabel`** (не `FilterChip`); первый чип — `Все`.
-- `LazyColumn` из `ScListItem` (title = рецепт, subtitle = категория;
-  `trailing` не показываем — счётчик ингредиентов убрали по просьбе), `onClick` → открывает экран рецепта.
+- `LazyColumn` из `ScListItem` — **только название** (категория/подпись и trailing удалены из карточки),
+  `onClick` → открывает экран рецепта.
 - Фильтрация по тексту и категории; пустое состояние — «Ничего не найдено».
 
 ### «Опции» (`OptionsScreen.kt`)
@@ -397,24 +410,25 @@ bodyMedium/labelLarge→ItemSubtitle, labelMedium/labelSmall→Caption) — чт
 - `databaseStatus: DatabaseStatus?` — снекбар (`ScSnackbar` на `ScCard`), ключ `id`.
 
 ### «Рецепт» (`RecipeDetailScreen.kt`)
-- `ScTopAppBar(title = recipe.title, onBackClick, note = if (state.isScaled) "пересчитан")`.
+- `ScTopAppBar(title = "Рецепт", onBackClick, note = if (state.isScaled) "пересчитан")` — в шапке **название экрана** («Рецепт», `screenTitle`), а не название рецепта.
+- **Название рецепта — отдельная `ScCard` под шапкой**, стиль `ScText.recipeTitle` (26 sp ExtraBold, tracking -1).
 - **Справа в шапке — три `ScTopBarAction`** (после `TopBarGap()`; порядок слева направо):
-  **Удалить рецепт** (`Icons.Filled.Delete`) → **двойное подтверждение**: «Удалить рецепт?»
+  **Удалить рецепт** (`sc_ic_delete`) → **двойное подтверждение**: «Удалить рецепт?»
   (`Удалить` ‒ «Отмена») → «Точно удалить?» (`Точно удалить` ‒ «Отмена») →
   `RecipeRepository.delete(recipe.id)` + `backStack.removeLastOrNull()`; состояние —
   `DeleteStep { None, First, Second }`;
-  **Редактировать рецепт** (`Icons.Filled.Edit`) → `onEditClick` (заглушка; вход в «Редактор»
-  из шапки рецепта ещё не подключён); **Поделиться рецептом** (`Icons.Filled.Share`) → `onShareClick` (заглушка).
+  **Редактировать рецепт** (`sc_ic_edit`) → `onEditClick` (заглушка); **Поделиться рецептом** (`sc_ic_share`) → `onShareClick` (заглушка).
   Удаление пишет файл базы сразу и необратимо.
 - Список ингредиентов — **одна `ScCard`**, строки `IngredientRow` разделены
   пунктирным `IngredientDivider` (нарисован в `drawBehind`, штрихи
   `IngredientDividerDash`/`Gap`, отступы `Start`/`End`, без фейда).
 - Строка ингредиента (по центру высоты): `CheckBoxButton` → имя (`maxLines = 3`,
   `maxWidth = IngredientNameMaxWidth`, тап → `NameDialog` с полным названием) →
-  карандаш `Icons.Filled.Edit` цвета `ScFabContainer` (если его правили) →
+  карандаш `painterResource(sc_ic_edit)` цвета `ScFabContainer` (если его правили) →
   `Spacer(weight 1f)` → граммовка (`scPressArea` → `AmountDialog`).
-- Чекбокс — `ScPressSurface` с `selected = checked`; галочка нарисована вручную
-  (`Canvas` + `Path` + `Stroke(CheckTickStroke)`, _не_ `Icons.Filled.Check`).
+- Чекбокс — `ScPressSurface` с `selected = checked`; вместо галочки — **нарисованный вручную плюсик**
+  (`Canvas` + `Path` + `Stroke(CheckTickStroke)`, перекладины `0.28..0.72` — укороченные крылья,
+  круглые концы); `contentDescription = "Добавлено"`.
   Отмеченный ингредиент зачёркивается `TextDecoration.LineThrough`.
 - **Пересчёт** (`RecipeScaler.kt`): тап по граммовке → `AmountDialog`
   («Сейчас в рецепте: …», поле ввода; при фокусе поле чистится) →
@@ -426,7 +440,8 @@ bodyMedium/labelLarge→ItemSubtitle, labelMedium/labelSmall→Caption) — чт
   всё сброшено). `hasChanges` / `isScaled`.
 - **«Сброс»** — круглая `ResetFab` (FAB в `Scaffold.floatingActionButton`, `CircleShape`,
   `ScFabContainer`), появляется только при `hasChanges`; нажатие → диалог с подтверждением.
-- Описание — последняя карточка под списком, `ScText.itemTitle` SemiBold.
+- Описание — последняя карточка под списком: `ScText.main` (22 sp SemiBold),
+  `TextAlign.Justify`, `fillMaxWidth()`, отступы `CardPaddingH/V`.
 - Диалоги — свой `ScDialog` (см. «Нажатие»); `DialogText`, `DialogButtons`
   (вертикально), `NameDialog` — без кнопок, тап снаружи закрывает.
 - `RecipeNotFoundScreen` — когда рецепта по ключу уже нет в базе.
@@ -442,13 +457,13 @@ bodyMedium/labelLarge→ItemSubtitle, labelMedium/labelSmall→Caption) — чт
   `textFieldColors()`, `ScKeyboardOptions` (без орфографии — см. ниже).
 - Категория — **самостоятельный** ряд чипов (`Row.horizontalScroll.padding(ScreenPadding)`), как на базе;
   повторный тап снимает выбор.
-- Ингредиенты — одна `ScCard`, строки `EditorIngredientRow`: имя (`maxLines = IngredientNameMaxLines` —
-  растёт до 3 строк), граммовка (`filterAmountInput`, `EditorAmountFieldWidth` = 144 dp),
-  `UnitField` (белое окно, `textStyle = ScText.itemSubtitle`, высота `EditorFieldHeight` = 56 dp,
-  по тапу — диалог-кнопки выбора единицы), крестик `RemoveButton`; внизу — `ScPressSurface`
-  «Добавить ингредиент» больше нет — теперь **FAB `AddIngredientFab`** (круглая, `ScFabContainer`,
-  `Icons.Filled.Add`) над `SaveFab` (галочка): `Column` в `Scaffold.floatingActionButton`
-  с `navigationBarsPadding()` (как «Сброс» на «Рецепте»).
+- Ингредиенты — одна `ScCard`, строки `EditorIngredientRow` разделены **тем же пунктиром**, что на «Рецепте» (`EditorIngredientDivider()` — копия `IngredientDivider`, те же токены `IngredientDivider*`):
+  **имя — на всю ширину** (`maxLines = IngredientNameMaxLines` — до 3 строк), под ним Row:
+  граммовка (`filterAmountInput`, `EditorAmountFieldWidth` = 144 dp) + `UnitField` (белое окно,
+  `textStyle = ScText.main`, высота `EditorFieldHeight` = 56 dp, по тапу — диалог-кнопки выбора единицы)
+  + крестик `RemoveButton` (`sc_ic_close`) — **в одном ряду с граммовкой и единицей**, он поджимает единицу, а не название.
+  Внизу — **FAB `AddIngredientFab`** (круглая, `ScFabContainer`, `sc_ic_add`) над `SaveFab` (`sc_ic_check`):
+  `Column` в `Scaffold.floatingActionButton` с `navigationBarsPadding()`.
 - Описание — `ScCard` + `BasicTextField(value: TextFieldValue)` (не `OutlinedTextField`: нужен
   `onTextLayout` → `TextLayoutResult` для прямоугольника курсора); `decorationBox` — белое окно
   `ScInputBackground` + `InputFieldRadius` + `FieldInnerPaddingH/V`; плейсхолдер, пока пусто.
@@ -461,7 +476,10 @@ bodyMedium/labelLarge→ItemSubtitle, labelMedium/labelSmall→Caption) — чт
   фокус снимается, и экран свободно листается вверх вручную.
 - **«Сохранить»** — всегда активна: если `draft.canSave` → `ScEditorDialog` «Сохранить рецепт?»
   → `draft.toRecipe()?.let(onSave)`; иначе `ScEditorDialog` «Не все поля заполнены».
-- «Отмена» — стрелка назад в шапке; при непустой форме — диалог «Отменить изменения?».
+- **Системный Back** — через `BackHandler { cancel() }`: тот же путь, что у стрелки в шапке
+  (пустая форма → `onBackClick`, непустая → диалог).
+- «Отмена» — стрелка назад в шапке; при непустой форме — диалог «Отменить изменения?»
+  с кнопками **«Выйти» / «Продолжить»**.
 - Сохранение ([App.kt](App.kt)): `recipesRepository.add(recipe)` → `backStack.removeLastOrNull()` → база.
 - Список — один `Column(verticalScroll)`, блоки на градиенте, `Spacer(FabScrollGap)` внизу под FAB.
 - Токены `Editor*` в `ScDimens` (бар, высоты, зазоры и т.д.).
@@ -473,8 +491,21 @@ bodyMedium/labelLarge→ItemSubtitle, labelMedium/labelSmall→Caption) — чт
   поэтому подчёркивание отключается только в системе: Настройки → Список клавиатур → Проверка орфографии.
 
 ### «База рецептов» — «+» в шапке
-- В `ScTopAppBar` базы: `actions = { Spacer(width(TopBarActionGap)); ScTopBarAction(Icons.Filled.Add, "Новый рецепт", onAddRecipeClick) }` —
+- В `ScTopAppBar` базы: `actions = { Spacer(width(TopBarActionGap)); ScTopBarAction(painterResource(R.drawable.sc_ic_add), "Новый рецепт", onAddRecipeClick) }` —
   та же иконка без подложки и тот же зазор, что у действий в шапке «Рецепта».
+
+### Роли текста по экранам (шпаргалка)
+- **Выдача (`ScListItem`)**: title — `listPositions`, `maxLines = 2`.
+- **База**: поиск — ввод `listPositions`, placeholder `main`; чипы — `main` (`ScPressLabel`);
+  пусто — `main`; шапка — `screenTitle`.
+- **Рецепт**: шапка `screenTitle`; название рецепта — `recipeTitle`; имя/граммовка ингредиента —
+  `listPositions`; описание — `main` (Justify); диалоги: заголовок `screenTitle`, тело `main`, кнопки `buttons`.
+- **Редактор**: шапка `screenTitle`; поля — ввод `listPositions` / placeholder `main`; описание `main`;
+  `UnitField` — `main`; диалог «Единица измерения» — заголовок `screenTitle`, варианты `main`;
+  диалоги-предупреждения — заголовок `screenTitle`, тело `main`, кнопки `buttons`.
+- **Опции**: шапка/заголовки карточек `screenTitle`; кнопки/подписи/снекбар — `main`.
+- **Старт**: кнопки `listPositions`, подпись `caption`.
+- **Drawer**: «Меню» — `screenTitle`, пункты — `scListItem` (`listPositions`).
 ## Тесты / сборка / CI
 
 - `./gradlew :app:assembleDebug`, `./gradlew :app:testDebugUnitTest` — **43 юнит-теста**, зелёные:
@@ -484,8 +515,8 @@ bodyMedium/labelLarge→ItemSubtitle, labelMedium/labelSmall→Caption) — чт
 
 ## Состояние git (на момент паузы)
 
-- **Последний коммит:** `d0972e9` «Recipe editor: full form, draft model, save FAB, cursor-following description field» — 12 файлов, +936/−19, **запушен**.
-- Предыдущие: `1b199a6` (контекст), `1567f8e` (Sc-rename), `d044c2f`, `07a2f93`, `baf3490`.
+- **Последний коммит (до паузы):** `da53794` (контекст) / `d0972e9` (редактор) — **запушены**.
+- **В работе (не закоммичено):** смена шрифта Onest → Manrope → Nunito → Montserrat → **Wix Madefor Display (вариативный)**; новые роли текста (`RecipeTitle`, `ListPositions`, `Buttons`, `Main`; `Heading` удалена); tracking; свои жирные иконки `sc_ic_*` (Material Symbols wght700); шапка «Рецепта» = «Рецепт» + карточка названия рецепта; описание Justify; плюсик в чекбоксе вместо галочки; редактор: крестик в ряду граммовки, пунктир между ингредиентами, `BackHandler`; `ScListItem` без subtitle/trailing; `ListItemPaddingV`; `ChipPaddingH` 15.
 - **Sk → Sc отработан полностью**: пакет `com.sk.app` → `com.sc.app`, файлы `SkDimens/SkElevation/SkPress/SkDrawer/SkListItem/SkTopAppBar` → `Sc*`, `SkBaseAssetTest` → `ScBaseAssetTest`. В новых файлах — только `Sc`.
 - **Новая иконка лаунчера**: `res/mipmap-*/scicon*.webp` (+ `scicon_foreground.webp`, `mipmap-anydpi-v26/scicon.xml`/`scicon_round.xml`), старые `ic_launcher*` удалены; в манифесте `@mipmap/scicon` / `@mipmap/scicon_round`. `app/src/main/scicon-playstore.png` — исходник для Play.
 - **Имя проекта**: `settings.gradle.kts` `rootProject.name = "sc"` и `.idea/.name` = `sc` (было `SCtest`); модуль в IDE — `sc.app`.
@@ -503,13 +534,16 @@ bodyMedium/labelLarge→ItemSubtitle, labelMedium/labelSmall→Caption) — чт
 - **Карточка на каждый ингредиент** — пробовали, откатили: список снова в одной карточке.
 - **Отдельные чипы `FilterChip` / кнопки `ElevatedButton`** — заменены на `ScPressSurface`.
 - **Хрупкие тесты ассета** — не зашивать число ингредиентов в тест (ассет меняется по просьбе пользователя).
+- **`ExtraBold` на Onest мапился на `onest_bold`** — отдельного начертания нет; перешли на вариативный Wix (400..800, реальные промежуточные веса).
+- **Шрифты по очереди** — Onest → Manrope → Nunito → Montserrat → Wix Madefor (стальные удалены из `res/font`; в zip-ах шрифтов берём только нужные веса, курсив не берём).
 
 ## Известные незаконченные вещи / идеи
 
 - **Удаление рецепта** — через импорт нельзя (слияние не удаляет). Теперь есть иконка удаления в шапке рецепта (с подтверждением, пишет файл).
 - **Стартовый экран** с `sclogosolid.jpg` — сделан (`StartScreen.kt`), см. «Старт».
-- **Иконки** — `Menu`, `Edit`, `Refresh`, `ArrowBack`, `Delete`, `Share`, `Add` из `material-icons-core`; галочка своя (Canvas). `Icons.Filled.Add` проверена — в `material-icons-core` есть, зависимость не нужна.
-- **Экран «Редактор»** — пустой (`RecipeEditorScreen.kt`), дальше — форма нового рецепта.
+- **Иконки** — свои `res/drawable/sc_ic_*.xml` (Material Symbols `wght700`, viewport 960, `group translateY=960`): `menu, arrow_back, add, delete, edit, share, refresh, close, check`; `ScTopBarAction` принимает `Painter`. Галочка/плюсик в чекбоксе — своя Canvas-рисованная (плюсик).
+- **Шрифт** — `WixMadeforFamily` (вариативный `wght` 400..800, `FontVariation.weight`), max вес — ExtraBold 800 (Black нет). Вариант «пошибче» — только смена семейства (были Manrope 800, Nunito 900, Montserrat 900; Wix самый плотный по x-height).
+- **Экран «Редактор»** — полная форма сделана; из шапки «Рецепта» карандаш (`onEditClick`) всё ещё заглушка — редактирование существующего рецепта не подключено.
 - `LogoSize` в dp — логотип **не** масштабируется вместе с размером текста.
 - Drawer: свайпа нет (сознательно), закрытие — по Back/скрим-тап.
 - Выгрузка на Google Диск создаёт Google-документ, не CSV — поведение Drive, не наше.

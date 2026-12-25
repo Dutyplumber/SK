@@ -14,7 +14,7 @@ import androidx.compose.ui.unit.sp
 val AppTypography: Typography
     @androidx.compose.runtime.Composable
     get() {
-        val family = OnestFamily
+        val family = WixMadeforFamily
         return Typography(
             displayLarge = TextStyle(
                 fontFamily = family,

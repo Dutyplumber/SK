@@ -28,11 +28,18 @@ object ScDimens {
     val CardPaddingV: Dp = 14.dp
 
     /**
+     * Внутренний отступ по вертикали именно у карточки выдачи (ScListItem).
+     * Отдельно от [CardPaddingV], чтобы крутить высоту строки в списке,
+     * не задевая остальные карточки приложения.
+     */
+    val ListItemPaddingV: Dp = 22.dp
+
+    /**
      * Inner padding of a chip (a filter in the category row). Spacious on
      * purpose: a chip is a full-height touch target, not a label with a border,
      * and the category row is a primary navigation control.
      */
-    val ChipPaddingH: Dp = 5.dp
+    val ChipPaddingH: Dp = 15.dp
     val ChipPaddingV: Dp = 6.dp
 
     /** Inner padding of a button on «Опции» — same spacious proportions as a chip. */
@@ -94,7 +101,7 @@ object ScDimens {
      * Material check is a hairline and vanishes next to the bold ingredient
      * text, so the tick is drawn by hand and can be made as bold as needed.
      */
-    val CheckTickStroke: Dp = 4.dp
+    val CheckTickStroke: Dp = 3.dp
 
     /** Thickness of the rule between two ingredient rows. */
     val IngredientDividerThickness: Dp = 3.dp

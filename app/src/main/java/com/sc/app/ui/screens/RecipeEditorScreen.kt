@@ -1,5 +1,6 @@
 package com.sc.app.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -25,10 +26,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -42,16 +39,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.tooling.preview.Preview
+import com.sc.app.R
 import com.sc.app.ui.components.ImplicitBlurOnImeHide
 import com.sc.app.ui.components.ScTopAppBar
 import com.sc.app.ui.components.rememberImeBottomPx
@@ -106,11 +106,16 @@ fun RecipeEditorScreen(
     // заполнены».
     var incomplete by remember { mutableStateOf(false) }
 
-    // «Отмена» теперь — только стрелка назад; спрашиваем подтверждение,
-    // если в форме что-то уже набрано, чтобы не терять ввод.
+    // «Отмена» — стрелка назад в шапке и системный back; оба идут через
+    // одну функцию: спрашиваем подтверждение, если в форме что-то уже
+    // набрано, чтобы не терять ввод.
     val cancel: () -> Unit = {
         if (draft.isPristine) onBackClick() else confirmDiscard = true
     }
+    // Системный back — тот же путь, что у стрелки в шапке. enabled = true
+    // всегда: даже на пустой форме мы сами вызываем onBackClick, иначе
+    // Navigation 3 снял бы экран со стека мимо нашей логики.
+    BackHandler { cancel() }
 
     // Прокрутка всего экрана — держим её у себя, чтобы при вводе текста
     // доскролливать поле в зону видимости (см. описание ниже).
@@ -196,8 +201,8 @@ fun RecipeEditorScreen(
                 value = draft.title,
                 onValueChange = { draft = draft.copy(title = it) },
                 singleLine = true,
-                textStyle = ScText.itemTitle,
-                placeholder = { Text("Наименование рецепта", style = ScText.itemSubtitle) },
+                textStyle = ScText.listPositions,
+                placeholder = { Text("Наименование рецепта", style = ScText.main) },
                 shape = RoundedCornerShape(ScDimens.InputFieldRadius),
                 colors = textFieldColors(),
                 // Без проверки орфографии: см. ScKeyboardOptions.
@@ -254,6 +259,11 @@ fun RecipeEditorScreen(
                     verticalArrangement = Arrangement.spacedBy(ScDimens.EditorFieldGap),
                 ) {
                     draft.ingredients.forEachIndexed { index, ingredient ->
+                        // Тот же пунктир, что на «Рецепте»: между строками,
+                        // начиная со второй.
+                        if (index > 0) {
+                            EditorIngredientDivider()
+                        }
                         EditorIngredientRow(
                             draft = ingredient,
                             canRemove = draft.ingredients.size > 1,
@@ -293,7 +303,7 @@ fun RecipeEditorScreen(
                 BasicTextField(
                     value = descriptionValue,
                     onValueChange = { descriptionValue = it },
-                    textStyle = ScText.itemSubtitle,
+                    textStyle = ScText.main,
                     keyboardOptions = ScKeyboardOptions,
                     onTextLayout = { descriptionLayout = it },
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.onSurface),
@@ -324,7 +334,7 @@ fun RecipeEditorScreen(
                             if (descriptionValue.text.isEmpty()) {
                                 Text(
                                     text = "Описание рецепта",
-                                    style = ScText.itemSubtitle,
+                                    style = ScText.main,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
@@ -345,11 +355,11 @@ fun RecipeEditorScreen(
             title = "Отменить изменения?",
             body = "Введённые данные не сохранятся.",
             onDismissRequest = { confirmDiscard = false },
-            confirm = "Отменить" to {
+            confirm = "Выйти" to {
                 confirmDiscard = false
                 onBackClick()
             },
-            dismiss = "Вернуться" to { confirmDiscard = false },
+            dismiss = "Продолжить" to { confirmDiscard = false },
         )
     }
 
@@ -381,13 +391,13 @@ fun RecipeEditorScreen(
 }
 
 /**
- * Одна строка ингредиента: поле названия, поле граммовки, чипы единицы и
- * крестик удаления.
+ * Одна строка ингредиента: поле названия, под ним — граммовка, единица
+ * измерения и крестик удаления.
  *
- * При ширине экрана строка набирается в несколько уровней: название сверху,
- * ниже — граммовка и единицы; крестик всегда справа на первом уровне, чтобы
- * удаление было под большим пальцем. Единицы — обычные [ScPressSurface]-чипы,
- * выбранная белая, как чипы категорий.
+ * Название занимает всю ширину строки: крестик стоит не рядом с ним, а во
+ * втором ряду, после окна единицы, и поджимает именно единицу. Так длинное
+ * название не режется ради кнопки удаления, а единице (короткое «г», «шт»)
+ * хватает любой оставшейся ширины.
  */
 @Composable
 private fun EditorIngredientRow(
@@ -396,68 +406,60 @@ private fun EditorIngredientRow(
     onChange: (IngredientDraft) -> Unit,
     onRemove: () -> Unit,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = ScDimens.EditorDeletePadding),
-        // Крестик — по верхней кромке: он относится к строке, а не к полю.
-        verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.spacedBy(ScDimens.EditorChipGap),
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(ScDimens.EditorChipGap),
     ) {
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(ScDimens.EditorChipGap),
+        // Имя ингредиента: до трёх строк, если не влезает — окно растёт
+        // по высоте вместе с текстом. Во всю ширину — крестик его не теснит.
+        OutlinedTextField(
+            value = draft.name,
+            onValueChange = { onChange(draft.copy(name = it)) },
+            placeholder = { Text("Ингредиент", style = ScText.main) },
+            textStyle = ScText.listPositions,
+            shape = RoundedCornerShape(ScDimens.InputFieldRadius),
+            colors = textFieldColors(),
+            // Без проверки орфографии: см. ScKeyboardOptions.
+            keyboardOptions = ScKeyboardOptions,
+            maxLines = ScDimens.IngredientNameMaxLines,
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(ScDimens.EditorChipGap),
         ) {
-            // Имя ингредиента: до трёх строк, если не влезает — окно растёт
-            // по высоте вместе с текстом.
             OutlinedTextField(
-                value = draft.name,
-                onValueChange = { onChange(draft.copy(name = it)) },
-                placeholder = { Text("Ингредиент", style = ScText.itemSubtitle) },
-                textStyle = ScText.itemTitle,
+                value = draft.amount,
+                // То же правило, что у граммовки на «Рецепте»: цифры,
+                // ≤ 4 цифр, один знак после запятой, знак не принимается.
+                onValueChange = {
+                    onChange(draft.copy(amount = filterAmountInput(draft.amount, it)))
+                },
+                placeholder = { Text("0", style = ScText.main) },
+                singleLine = true,
+                textStyle = ScText.listPositions,
                 shape = RoundedCornerShape(ScDimens.InputFieldRadius),
                 colors = textFieldColors(),
                 // Без проверки орфографии: см. ScKeyboardOptions.
-                keyboardOptions = ScKeyboardOptions,
-                maxLines = ScDimens.IngredientNameMaxLines,
-                modifier = Modifier.fillMaxWidth(),
+                keyboardOptions = ScKeyboardOptions.copy(keyboardType = KeyboardType.Decimal),
+                modifier = Modifier
+                    .width(ScDimens.EditorAmountFieldWidth)
+                    // Та же высота, что у окна единицы: оба поля — одна строка.
+                    .height(ScDimens.EditorFieldHeight),
             )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(ScDimens.EditorChipGap),
-            ) {
-                OutlinedTextField(
-                    value = draft.amount,
-                    // То же правило, что у граммовки на «Рецепте»: цифры,
-                    // ≤ 4 цифр, один знак после запятой, знак не принимается.
-                    onValueChange = {
-                        onChange(draft.copy(amount = filterAmountInput(draft.amount, it)))
-                    },
-                    placeholder = { Text("0", style = ScText.itemSubtitle) },
-                    singleLine = true,
-                    textStyle = ScText.itemTitle,
-                    shape = RoundedCornerShape(ScDimens.InputFieldRadius),
-                    colors = textFieldColors(),
-                    // Без проверки орфографии: см. ScKeyboardOptions.
-                    keyboardOptions = ScKeyboardOptions.copy(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier
-                        .width(ScDimens.EditorAmountFieldWidth)
-                        // Та же высота, что у окна единицы: оба поля — одна строка.
-                        .height(ScDimens.EditorFieldHeight),
-                )
-                UnitField(
-                    selected = draft.unit,
-                    options = RecipeUnits,
-                    onSelect = { unit -> onChange(draft.copy(unit = unit)) },
-                    modifier = Modifier.weight(1f),
-                )
+            UnitField(
+                selected = draft.unit,
+                options = RecipeUnits,
+                onSelect = { unit -> onChange(draft.copy(unit = unit)) },
+                modifier = Modifier.weight(1f),
+            )
+            // Крестик — в одном ряду с граммовкой и единицей: поджимает
+            // единицу, а не название.
+            if (canRemove) {
+                RemoveButton(onRemove = onRemove)
             }
-        }
-
-        if (canRemove) {
-            RemoveButton(onRemove = onRemove)
         }
     }
 }
@@ -487,7 +489,7 @@ private fun UnitField(
             // Не жирный: значение поля, а не заголовок.
             // Тот же стиль, что у подсказки «Ингредиент»: размер подписи,
             // обычный (не Bold).
-            textStyle = ScText.itemSubtitle,
+            textStyle = ScText.main,
             shape = RoundedCornerShape(ScDimens.InputFieldRadius),
             colors = textFieldColors(),
             modifier = Modifier
@@ -566,12 +568,43 @@ private fun RemoveButton(onRemove: () -> Unit) {
         onClick = onRemove,
     ) {
         Icon(
-            imageVector = Icons.Filled.Close,
+            painter = painterResource(R.drawable.sc_ic_close),
             contentDescription = "Удалить ингредиент",
             tint = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.widthIn(min = ScDimens.EditorIconSize),
         )
     }
+}
+
+/**
+ * Пунктир между строками ингредиентов — копия [IngredientDivider] с экрана
+ * «Рецепта»: те же токены (толщина, штрих, шаг, отступы).
+ */
+@Composable
+private fun EditorIngredientDivider() {
+    val color = MaterialTheme.colorScheme.outline
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(ScDimens.IngredientDividerThickness)
+            .drawBehind {
+                val dash = ScDimens.IngredientDividerDash.toPx()
+                val gap = ScDimens.IngredientDividerGap.toPx()
+                val from = ScDimens.IngredientDividerStart.toPx()
+                val to = size.width - ScDimens.IngredientDividerEnd.toPx()
+                val y = size.height / 2f
+                var x = from
+                while (x < to) {
+                    drawLine(
+                        color = color,
+                        start = Offset(x, y),
+                        end = Offset(minOf(x + dash, to), y),
+                        strokeWidth = size.height,
+                    )
+                    x += dash + gap
+                }
+            },
+    )
 }
 
 /**
@@ -590,7 +623,7 @@ private fun SaveFab(onClick: () -> Unit) {
         contentPadding = PaddingValues(ScDimens.FabPadding),
     ) {
         Icon(
-            imageVector = Icons.Filled.Check,
+            painter = painterResource(R.drawable.sc_ic_check),
             contentDescription = "Сохранить",
             tint = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.size(ScDimens.FabIconSize),
@@ -611,7 +644,7 @@ private fun AddIngredientFab(onClick: () -> Unit) {
         contentPadding = PaddingValues(ScDimens.FabPadding),
     ) {
         Icon(
-            imageVector = Icons.Filled.Add,
+            painter = painterResource(R.drawable.sc_ic_add),
             contentDescription = "Добавить ингредиент",
             tint = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.size(ScDimens.FabIconSize),
@@ -652,7 +685,7 @@ private fun ScEditorDialog(
                 )
                 Text(
                     text = body,
-                    style = ScText.itemTitle.copy(fontWeight = FontWeight.SemiBold),
+                    style = ScText.main,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Column(
@@ -679,7 +712,7 @@ private fun DialogButton(pair: Pair<String, () -> Unit>, modifier: Modifier = Mo
     ) {
         Text(
             pair.first,
-            style = ScText.itemTitle.copy(fontWeight = FontWeight.SemiBold),
+            style = ScText.buttons,
             color = MaterialTheme.colorScheme.onSurface,
         )
     }

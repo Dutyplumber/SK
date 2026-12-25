@@ -161,7 +161,7 @@ fun OptionsScreen(
                             text = lastExportLabel,
                             // The same role as the button label, so the line
                             // reads as part of the button row, not as fine print.
-                            style = ScText.itemSubtitle,
+                            style = ScText.main,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -193,7 +193,7 @@ private fun ScSnackbar(data: SnackbarData) {
     ScCard(modifier = Modifier.fillMaxWidth().padding(ScDimens.ScreenPadding)) {
         Text(
             text = data.visuals.message,
-            style = ScText.itemSubtitle,
+            style = ScText.main,
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.padding(
                 horizontal = ScDimens.CardPaddingH,

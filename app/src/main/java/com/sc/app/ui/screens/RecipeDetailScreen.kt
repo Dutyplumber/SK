@@ -19,11 +19,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -41,6 +36,8 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import com.sc.app.R
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -48,8 +45,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -116,10 +113,11 @@ fun RecipeDetailScreen(
         containerColor = Color.Transparent,
         topBar = {
             ScTopAppBar(
-                title = recipe.title,
+                // Заголовок шапки — название экрана, а не рецепта: в шапке
+                // оно такое же, как «База рецептов» / «Опции». Само название
+                // рецепта — отдельной карточкой ниже, своим шрифтом.
+                title = "Рецепт",
                 onBackClick = onBackClick,
-                // The note goes right after the title, in the ingredient's own
-                // size, and the title itself takes the next role up.
                 note = if (state.isScaled) "пересчитан" else null,
                 actions = {
                     // The recipe's own actions, right-aligned opposite the name:
@@ -127,19 +125,19 @@ fun RecipeDetailScreen(
                     // "the most destructive" to "the most harmless".
                     TopBarGap()
                     ScTopBarAction(
-                        icon = Icons.Filled.Delete,
+                        painter = painterResource(R.drawable.sc_ic_delete),
                         contentDescription = "Удалить рецепт",
                         onClick = { deleteStep = DeleteStep.First },
                     )
                     TopBarGap()
                     ScTopBarAction(
-                        icon = Icons.Filled.Edit,
+                        painter = painterResource(R.drawable.sc_ic_edit),
                         contentDescription = "Редактировать рецепт",
                         onClick = onEditClick,
                     )
                     TopBarGap()
                     ScTopBarAction(
-                        icon = Icons.Filled.Share,
+                        painter = painterResource(R.drawable.sc_ic_share),
                         contentDescription = "Поделиться рецептом",
                         onClick = onShareClick,
                     )
@@ -165,6 +163,21 @@ fun RecipeDetailScreen(
                 ),
             verticalArrangement = Arrangement.spacedBy(ScDimens.SectionGap),
         ) {
+            // Название рецепта — отдельная карточка под шапкой: в шапке теперь
+            // название экрана, а имя рецепта читается здесь, своим шрифтом.
+            ScCard(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = recipe.title,
+                    // Своя роль «Название рецепта»: 25 sp ExtraBold.
+                    style = ScText.recipeTitle,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(
+                        horizontal = ScDimens.CardPaddingH,
+                        vertical = ScDimens.CardPaddingV,
+                    ),
+                )
+            }
+
             // One card for the whole ingredient list: the rows are parts of one
             // list, not separate objects.
             ScCard(modifier = Modifier.fillMaxWidth()) {
@@ -207,15 +220,16 @@ fun RecipeDetailScreen(
                 ScCard(modifier = Modifier.fillMaxWidth()) {
                     Text(
                         text = recipe.description,
-                        // Same size as «(пересчитан)» in the header — without the
-                        // bold weight: the description is text to read, not a
-                        // label.
-                        style = ScText.itemTitle.copy(fontWeight = FontWeight.SemiBold),
+                        // Описание — роль Main (22 sp, SemiBold); текст по
+                        // ширине карточки, строки расплюснуты по краям (justify).
+                        style = ScText.main.copy(textAlign = TextAlign.Justify),
                         color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(
-                            horizontal = ScDimens.CardPaddingH,
-                            vertical = ScDimens.CardPaddingV,
-                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                horizontal = ScDimens.CardPaddingH,
+                                vertical = ScDimens.CardPaddingV,
+                            ),
                     )
                 }
             }
@@ -329,16 +343,13 @@ private fun TopBarGap() {
 private val DialogTitle: TextStyle
     @Composable @ReadOnlyComposable get() = ScText.screenTitle
 
-/**
- * The body text of a dialog: the description's role and weight, so a dialog
- * reads in the same voice as the recipe itself.
- */
+/** Сообщение в диалоге-предупреждении — роль «Основной». */
 private val DialogBody: TextStyle
-    @Composable @ReadOnlyComposable get() = ScText.itemTitle.copy(fontWeight = FontWeight.SemiBold)
+    @Composable @ReadOnlyComposable get() = ScText.main
 
-/** Dialog buttons follow the body text, not the stock M3 caption. */
+/** Dialog buttons: своя роль «Кнопки» — параметры как у «Позиций». */
 private val DialogAction: TextStyle
-    @Composable @ReadOnlyComposable get() = ScText.itemTitle.copy(fontWeight = FontWeight.SemiBold)
+    @Composable @ReadOnlyComposable get() = ScText.buttons
 
 /**
  * Dialog buttons are the darkest text on the surface — the M3 default
@@ -464,7 +475,7 @@ private fun ResetFab(onClick: () -> Unit) {
         contentPadding = PaddingValues(ScDimens.FabPadding),
     ) {
         Icon(
-            imageVector = Icons.Filled.Refresh,
+            painter = painterResource(R.drawable.sc_ic_refresh),
             contentDescription = "Сброс",
             tint = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.size(ScDimens.FabIconSize),
@@ -493,7 +504,7 @@ fun RecipeNotFoundScreen(
     ) { padding ->
         Text(
             text = "Рецепт больше нет в базе",
-            style = ScText.itemSubtitle,
+            style = ScText.main,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(padding).padding(
                 start = ScDimens.ScreenPadding,
@@ -538,7 +549,7 @@ private fun IngredientRow(
         // name opens it in full, since the card cannot show it whole.
         Text(
             text = ingredient.name,
-            style = ScText.itemTitle,
+            style = ScText.listPositions,
             color = MaterialTheme.colorScheme.onSurface,
             textDecoration = if (isChecked) TextDecoration.LineThrough else null,
             maxLines = ScDimens.IngredientNameMaxLines,
@@ -553,7 +564,7 @@ private fun IngredientRow(
         // now, and the amount is pinned to the right edge by the spacer below.
         if (isEdited) {
             Icon(
-                imageVector = Icons.Filled.Edit,
+                painter = painterResource(R.drawable.sc_ic_edit),
                 contentDescription = "Граммовка изменена",
                 // The same brick as the floating «Сброс»: both are the app's
                 // "something was changed here" marks.
@@ -567,7 +578,7 @@ private fun IngredientRow(
 
         Text(
             text = ingredient.amountLabel(state.scale),
-            style = ScText.itemTitle,
+            style = ScText.listPositions,
             color = MaterialTheme.colorScheme.onSurface,
             textDecoration = if (isChecked) TextDecoration.LineThrough else null,
             modifier = Modifier.scPressArea(onClick = onAmountClick),
@@ -639,12 +650,16 @@ private fun CheckBoxButton(checked: Boolean, onClick: () -> Unit) {
             ) {
                 val w = size.width
                 val h = size.height
-                // A tick: a short arm down to the bottom corner, then a long one
-                // up to the top right.
+                // Плюсик: горизонтальная и вертикальная перекладины по центру.
+                // Крылышки короче, чем у стандартного плюса: 0.28..0.72 вместо
+                // 0.14..0.86 — тот же штрих, но компактнее.
                 val path = Path().apply {
-                    moveTo(w * 0.16f, h * 0.52f)
-                    lineTo(w * 0.40f, h * 0.76f)
-                    lineTo(w * 0.86f, h * 0.26f)
+                    // Вертикальная.
+                    moveTo(w * 0.5f, h * 0.28f)
+                    lineTo(w * 0.5f, h * 0.72f)
+                    // Горизонтальная.
+                    moveTo(w * 0.28f, h * 0.5f)
+                    lineTo(w * 0.72f, h * 0.5f)
                 }
                 drawPath(
                     path = path,

@@ -122,7 +122,7 @@ fun Modifier.scPressArea(onClick: () -> Unit): Modifier = this
 fun ScPressLabel(text: String) {
     Text(
         text = text,
-        style = ScText.itemSubtitle,
+        style = ScText.main,
         color = MaterialTheme.colorScheme.onSurface,
     )
 }

@@ -165,7 +165,7 @@ private fun StartButton(
             text = label,
             // The same role as a recipe card title in the search results: the
             // start buttons read exactly like the rows they lead to.
-            style = ScText.itemTitle,
+            style = ScText.listPositions,
             color = if (enabled) {
                 MaterialTheme.colorScheme.onSurface
             } else {

@@ -10,32 +10,84 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
 /**
- * Five text roles, in descending order of size: Название → Название экрана →
+ * Четыре текстовые роли, по убыванию размера: Название экрана →
  * Название предмета → Подпись предмета → Служебный мелкий.
  *
  * Sizes are the *base* values, in sp. Every role also carries a line-height
  * ratio so a role scales as a single unit.
  */
 enum class TextRole(
+    val label: String,
     val baseSize: Float,
     val lineHeightRatio: Float,
     val weight: FontWeight,
+    // Межбуквенный интервал роли, в sp, в дополнение к базовому
+    // [ScTextTracking]. Поменять только эту роль (например, чтобы
+    // заголовок был плотнее) — править это поле.
+    val tracking: Float,
 ) {
-    /** Название — the biggest caption on a screen, e.g. the section heading. */
-    Heading(baseSize = 35f, lineHeightRatio = 1.35f, weight = FontWeight.SemiBold),
-
     /** Название экрана — the text in the top app bar. */
-    ScreenTitle(baseSize = 28f, lineHeightRatio = 1.27f, weight = FontWeight.Bold),
+    ScreenTitle(
+        label = "Название экрана",
+        baseSize = 24f,
+        lineHeightRatio = 1.27f,
+        weight = FontWeight.ExtraBold,
+        tracking = 0f,
+    ),
+
+    /** Название рецепта — карточка заголовка рецепта на «Рецепте». */
+    RecipeTitle(
+        label = "Название рецепта",
+        baseSize = 26f,
+        lineHeightRatio = 1f,
+        weight = FontWeight.ExtraBold,
+        tracking = -1f,
+    ),
 
     /** Название предмета — a row title, e.g. a recipe name. */
-    ItemTitle(baseSize = 24f, lineHeightRatio = 1.43f, weight = FontWeight.Bold),
+    ListPositions(
+        label = "Позиции",
+        baseSize = 23f,
+        lineHeightRatio = 1.1f,
+        weight = FontWeight.Bold,
+        tracking = 0f,
+    ),
+
+    /** Кнопки — кнопки диалогов и действий; параметры как у «Позиций». */
+    Buttons(
+        label = "Кнопки",
+        baseSize = 22f,
+        lineHeightRatio = 1.1f,
+        weight = FontWeight.ExtraBold,
+        tracking = 0f,
+    ),
 
     /** Подпись предмета — the secondary line under an item title. */
-    ItemSubtitle(baseSize = 21f, lineHeightRatio = 1.33f, weight = FontWeight.SemiBold),
+    Main(
+        label = "Основной",
+        baseSize = 22f,
+        lineHeightRatio = 1.1f,
+        weight = FontWeight.SemiBold,
+        tracking = 0f,
+    ),
 
     /** Служебный мелкий — captions, hints, counters. */
-    Caption(baseSize = 16f, lineHeightRatio = 1.4f, weight = FontWeight.SemiBold),
+    Caption(
+        label = "Служебный мелкий",
+        baseSize = 16f,
+        lineHeightRatio = 1.4f,
+        weight = FontWeight.SemiBold,
+        tracking = 0f,
+    ),
 }
+
+/**
+ * Базовый межбуквенный интервал шрифта (в sp) — править здесь, чтобы
+ * сдвинуть сразу все роли. Складывается с [TextRole.tracking].
+ *
+ * 0 — без вмешательства; отрицательный — плотнее, положительный — воздушнее.
+ */
+const val ScTextTracking: Float = 0f
 
 /**
  * Steps offered by the three-position text size control: −15 %, 0, +15 %.
@@ -66,18 +118,21 @@ data class AppTextStyles(
         // looks sloppy next to the clean sp scale.
         val size = (role.baseSize * multiplier).roundedSp()
         return TextStyle(
-            fontFamily = OnestFamily,
+            fontFamily = WixMadeforFamily,
             // Each role carries its own weight.
             fontWeight = role.weight,
             fontSize = size.sp,
             lineHeight = (size * role.lineHeightRatio).roundedSp().sp,
+            // Межбуквенный интервал: базовый для шрифта + поправка роли.
+            letterSpacing = (ScTextTracking + role.tracking).sp,
         )
     }
 
-    val heading: TextStyle get() = style(TextRole.Heading)
     val screenTitle: TextStyle get() = style(TextRole.ScreenTitle)
-    val itemTitle: TextStyle get() = style(TextRole.ItemTitle)
-    val itemSubtitle: TextStyle get() = style(TextRole.ItemSubtitle)
+    val recipeTitle: TextStyle get() = style(TextRole.RecipeTitle)
+    val listPositions: TextStyle get() = style(TextRole.ListPositions)
+    val buttons: TextStyle get() = style(TextRole.Buttons)
+    val main: TextStyle get() = style(TextRole.Main)
     val caption: TextStyle get() = style(TextRole.Caption)
 }
 
@@ -86,17 +141,20 @@ val LocalAppTextStyles = compositionLocalOf { AppTextStyles() }
 
 /** Shorthand for `LocalAppTextStyles.current`. */
 object ScText {
-    val heading: TextStyle
-        @Composable @ReadOnlyComposable get() = LocalAppTextStyles.current.heading
-
     val screenTitle: TextStyle
         @Composable @ReadOnlyComposable get() = LocalAppTextStyles.current.screenTitle
 
-    val itemTitle: TextStyle
-        @Composable @ReadOnlyComposable get() = LocalAppTextStyles.current.itemTitle
+    val recipeTitle: TextStyle
+        @Composable @ReadOnlyComposable get() = LocalAppTextStyles.current.recipeTitle
 
-    val itemSubtitle: TextStyle
-        @Composable @ReadOnlyComposable get() = LocalAppTextStyles.current.itemSubtitle
+    val listPositions: TextStyle
+        @Composable @ReadOnlyComposable get() = LocalAppTextStyles.current.listPositions
+
+    val buttons: TextStyle
+        @Composable @ReadOnlyComposable get() = LocalAppTextStyles.current.buttons
+
+    val main: TextStyle
+        @Composable @ReadOnlyComposable get() = LocalAppTextStyles.current.main
 
     val caption: TextStyle
         @Composable @ReadOnlyComposable get() = LocalAppTextStyles.current.caption
@@ -116,19 +174,19 @@ internal fun scaledTypography(step: TextScaleStep): androidx.compose.material3.T
             lineHeight = styles.screenTitle.lineHeight,
         ),
         titleMedium = AppTypography.titleMedium.copy(
-            fontFamily = styles.heading.fontFamily,
-            fontSize = styles.heading.fontSize,
-            lineHeight = styles.heading.lineHeight,
+            fontFamily = styles.screenTitle.fontFamily,
+            fontSize = styles.screenTitle.fontSize,
+            lineHeight = styles.screenTitle.lineHeight,
         ),
         bodyMedium = AppTypography.bodyMedium.copy(
-            fontFamily = styles.itemSubtitle.fontFamily,
-            fontSize = styles.itemSubtitle.fontSize,
-            lineHeight = styles.itemSubtitle.lineHeight,
+            fontFamily = styles.main.fontFamily,
+            fontSize = styles.main.fontSize,
+            lineHeight = styles.main.lineHeight,
         ),
         labelLarge = AppTypography.labelLarge.copy(
-            fontFamily = styles.itemSubtitle.fontFamily,
-            fontSize = styles.itemSubtitle.fontSize,
-            lineHeight = styles.itemSubtitle.lineHeight,
+            fontFamily = styles.main.fontFamily,
+            fontSize = styles.main.fontSize,
+            lineHeight = styles.main.lineHeight,
         ),
         labelMedium = AppTypography.labelMedium.copy(
             fontFamily = styles.caption.fontFamily,
