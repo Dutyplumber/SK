@@ -8,30 +8,39 @@
 - Общается **по-русски**, короткими фразами; часто скидывает скриншоты — их
   нужно смотреть и сверять с `ui_state` (bounds, тексты).
 - Дизайн: **мягкий, молочный, приглушённый**. Только серый монохром + **белый**
-  акцент (`SkPressedPeach` теперь `#FFFFFF`). Цветных оттенков нет вообще.
+  акцент (`SkPressedPeach` = `#FFFFFF`). Одно цветное пятно — кирпичный FAB
+  (`SkFabContainer = #B57A63`).
 - Всё «raised» — карточки, кнопки, чипы, шапка, меню: через `SkElevationRaised`.
 - Отступы только из `SkDimens`, текст только `SkText.*`, тени только
   `SkElevationRaised/Pressed`. Никаких магических чисел в экранах.
-- **Ripple'а в приложении нет.** Нажатие = карточка проваливается (тень
-  `8 → 3 dp`) и **заливается белым**. Это сделано глобально (см. «Нажатие»).
+- **Ripple'а в приложении нет.** Нажатие = поверхность проваливается (тень
+  `16 → 6 dp`) и **заливается белым**. Одинаково у карточек и `SkPressSurface`.
+- **Диалоги — свои** (`SkDialog`), не M3 `AlertDialog`.
 - Предпочитает **простой, прямой ответ** с пояснением «почему» — но без воды.
 - **Не напоминать** про branch protection / защиту ветки — это осознанно
   оставляем как есть.
 - **Кириллицу править только через файловые инструменты** (`write_file`,
   `replace_file_content`, `multi_replace_file_content`); PowerShell-замены
-  ломали кодировку (было: `Set-Content -Encoding UTF8` испортил русский текст).
-- Имена ресурсов в `res/` — только `a-z`, `0-9`, `_` (заглавные запрещены:
-  `SKlogo.png` не скомпилируется → переименовали в `sklogo.png`).
+  ломали кодировку.
+- Имена ресурсов в `res/` — только `a-z`, `0-9`, `_` (заглавные запрещены).
 - **После правок проверять, что свежий APK реально установлен**: однажды
   полчаса искали «баг», а на обоих устройствах стояла старая сборка.
   `adb shell dumpsys package com.sk.app | grep lastUpdateTime` против даты
   `app/build/outputs/apk/debug/app-debug.apk`.
+- Ассет `sk_base.csv` правится часто (демо-данные для проверки UI); при смене
+  ассета на устройстве нужен `adb shell pm clear com.sk.app` — иначе файл
+  в `filesDir` останется старым.
 
 ## Что это за приложение
 
-Android-приложение-справочник рецептов. Пока только каркас + два экрана:
-**База рецептов** (список, поиск, категории) и **Опции** (размер текста).
+Android-приложение-справочник рецептов. Три экрана: **База рецептов** (список,
+поиск, категории), **Рецепт** (детальный экран: пересчёт граммовок, чекбоксы,
+сброс) и **Опции** (размер текста, выгрузка/загрузка базы).
 Название приложения и бренд — «Смоля кухня» (в шапке меню слово «Меню» и логотип).
+
+**Наружная база данных** — CSV `sk_base.csv` в `filesDir/sk_base/`; при первом
+запуске копируется из `assets/sk_base.csv` (шапка + один демо-рецепт «Блины»).
+Выгрузка/загрузка — через системный файлпикер.
 
 ## Стек и версии
 
@@ -58,29 +67,39 @@ Android-приложение-справочник рецептов. Пока т�
 app/src/main/java/com/sk/app/
 ├── MainActivity.kt           — только точка входа: enableEdgeToEdge + setContent { App() }
 ├── data/
-│   └── SettingsRepository.kt — DataStore: текст. размер (единственная настройка)
+│   ├── SettingsRepository.kt — DataStore: текст. размер, экспорт-uri, время экспорта
+│   ├── RecipeCsv.kt          — CSV-кодек базы (encode/decode, RFC 4180, BOM, склейка строк)
+│   ├── RecipeMerge.kt        — слияние файла в базу (added/changed/unchanged)
+│   └── RecipeRepository.kt   — файл filesDir/sk_base/sk_base.csv, load/export/import
 └── ui/
-    ├── App.kt                — корень: SkTheme + SkBackground + SkNavigationDrawer + NavDisplay
+    ├── App.kt                — корень: тема + фон + drawer + NavDisplay + файлпикеры
+    ├── PersistableCreateDocument.kt — свой контракт CreateDocument с persistable-грантом
     ├── components/
-    │   ├── SkTopAppBar.kt    — общая шапка (raised, скругление снизу, гамбургер)
-    │   ├── SkDrawer.kt       — собственный drawer (без свайпа), анимация 300 ms
+    │   ├── SkTopAppBar.kt    — шапка (hamburger или стрелка назад, note в скобках)
+    │   ├── SkDrawer.kt       — свой drawer (без свайпа), анимация 300 ms
     │   └── SkListItem.kt     — карточка-строка для списков (title/subtitle/trailing/onClick)
     ├── model/
-    │   └── Recipe.kt         — Recipe + RecipeCategories + SampleRecipes (демо-данные)
+    │   ├── Recipe.kt         — Recipe, Ingredient, RecipeCategories, RecipeUnits
+    │   └── RecipeScaler.kt   — состояние пересчёта: RecipeState, scaleFactorFor,
+    │                           roundToOneDecimal, formatAmount, filterAmountInput
     ├── screens/
-    │   ├── Destination.kt    — @Serializable NavKey: RecipeBaseKey, OptionsKey, RecipeDetailKey (задел)
-    │   ├── Destinations.kt   — обёртки RecipeBaseDestination, OptionsDestination
-    │   ├── RecipeBaseScreen.kt — «База рецептов»
-    │   └── OptionsScreen.kt  — «Опции» (сейчас только размер текста)
+    │   ├── Destination.kt    — @Serializable NavKey: RecipeBaseKey, OptionsKey,
+    │   │                       RecipeDetailKey(recipeId: String)
+    │   ├── Destinations.kt   — обёртки RecipeBaseDestination, RecipeDetailDestination,
+    │   │                       OptionsDestination
+    │   ├── RecipeBaseScreen.kt — «База рецептов» (клик по карточке → рецепт)
+    │   ├── RecipeDetailScreen.kt — «Рецепт» + RecipeNotFoundScreen
+    │   └── OptionsScreen.kt  — «Опции»: размер текста + база рецептов
     └── theme/
-        ├── Color.kt          — палитра (только light) + градиентные стопы + SkPressedPeach
+        ├── Color.kt          — палитра (только light) + градиент + SkInputBackground + SkFabContainer
         ├── Font.kt           — OnestFamily
         ├── Type.kt           — полная M3-шкала (всё SemiBold)
         ├── TextTypes.kt      — 5 ролей текста + TextScaleStep + SkText + scaledTypography
-        ├── Theme.kt          — SkTheme: lightColorScheme + LocalRippleConfiguration
+        ├── Theme.kt          — SkTheme: lightColorScheme + LocalRippleConfiguration (рипл выкл.)
         ├── Shape.kt          — M3 shapes
         ├── SkDimens.kt       — ВСЕ отступы приложения
-        ├── SkElevation.kt    — SkElevationRaised/Pressed, SkCard, chip*, textFieldColors
+        ├── SkElevation.kt    — SkElevationRaised/Pressed, SkCard, textFieldColors
+        ├── SkPress.kt        — SkPressSurface/SkPressLabel, skPressArea, ChipShape
         └── GradientBackground.kt — SkBackground (вертикальный градиент)
 ```
 
@@ -96,44 +115,56 @@ app/src/main/java/com/sk/app/
 | Токен | Значение |
 |---|---|
 | `md_theme_light_background` / градиент | `#DCDCDC` середина |
-| `md_theme_light_surface` (карточки) | `#E4E4E4` (чуть светлее фона) |
+| `md_theme_light_surface` (карточки, чипы, кнопки, диалоги) | **`#E9E9E9`** |
 | `onSurface` | `#1F1F1F` |
 | `outline` | `#8E8E8E` |
 | `outlineVariant` | `#CFCFCF` |
-| `SkGradientTopLight` / `BottomLight` | `#FAFAFA` → `#B6B6B6` |
-| `SkInputBackground` (поля ввода) | `#FDFDFD`, без рамки |
-| **`SkPressedPeach`** (единственный акцент, теперь **белый**) | **`#FFFFFF`** |
+| `SkGradientTopLight` / `BottomLight` | `#EDEDED` → `#A3A3A3` |
+| `SkInputBackground` (поля ввода) | **`#FFFFFF`**, без рамки |
+| **`SkPressedPeach`** (единственный акцент, белый) | **`#FFFFFF`** |
 | `SkPressedContainer` | синоним `SkPressedPeach` — заливка нажатой/выбранной поверхности |
+| **`SkFabContainer`** (круглая кнопка «Сброс», карандаш) | **`#B57A63`** — единственное цветное пятно в приложении |
 
 `SkPressedPeach` / `SkPressedContainer` (`#FFFFFF`) используется:
 1. заливка карточки/кнопки/чипа, пока она нажата;
 2. фон выбранной кнопки `OptionButton` («−15 / Норм / +15»);
-3. фон выбранного `FilterChip` (`chipColors()`).
+3. фон выбранного чипа категории.
 
 Цвет менялся с терракоты `#E7C3AF`: ripple убран, и «нажатие = белая
 поверхность» оказалось единым и хорошо читаемым языком (см. «Нажатие»).
 Название `SkPressedPeach` — историческое, не переименовывали.
 
-### Нажатие (press feedback) — БЕЗ ripple
+`SkFabContainer` (`#B57A63`) — приглушённый кирпич: им же тонирован
+карандаш  в строке изменённого ингредиента (`Icons.Filled.Edit`).
 
-Ripple в приложении выключен глобально, вместо него поверхность
-«вдавливается» и светлеет до белого:
+### Нажатие (press feedback) — БЕЗ ripple, один язык на всё
 
-- `SkTheme` даёт **два** лока — `LocalRippleConfiguration provides SkRipple`
-  (`RippleConfiguration(color = Color.Transparent)`) и
-  `LocalRippleThemeConfiguration provides SkRippleTheme`
-  (`RippleThemeConfiguration(Focus.Opacity)`). Оба нужны: если отдать только
-  прозрачный цвет, ripple всё равно падает на `LocalContentColor`.
-- Поверхности: `SkCard` — `collectIsPressedAsState()` → тень
-  `SkElevationRaised → SkElevationPressed`, фон `surface → SkPressedContainer`;
-  у `Modifier.clickable` в карточке явно `indication = null`.
-- `OptionButton` — свой `interactionSource`, `containerColor =
-  if (selected || pressed) SkPressedContainer else surface`.
-- Чипы — `selectedContainerColor = SkPressedContainer`, ripple нет, только
-  просадка тени (`chipElevation`).
-- **Почему не белый ripple**: 10 % белого state layer на `#E4E4E4` почти
-  незаметен, а в material3 1.5 `RippleConfiguration.rippleAlpha` объявлен
-  `@Deprecated` — поддерживаемого способа поднять альфу нет.
+Ripple в приложении выключен глобально (`LocalRippleConfiguration provides SkRipple`,
+где `SkRipple = null`; плюс `LocalRippleThemeConfiguration` — opacity-фокус).
+Вместо ripple есть **два** механизма нажатия:
+
+- **`SkCard`** (карточки, `SkListItem`) — `collectIsPressedAsState()` → тень
+  `SkElevationRaised → SkElevationPressed`, фон `surface → SkPressedContainer`,
+  `clickable(indication = null)`.
+- **`SkPressSurface`** (`SkPress.kt`) — для всего нажимаемого, что не карточка:
+  чипы категорий, кнопки в «Опциях», FAB, кнопки в диалогах, чекбокс.
+  Параметры: `selected`, `enabled`, `containerColor` (дефолт `surface`),
+  `shape` (дефолт `ChipShape = RoundedCornerShape(8.dp)`), `contentPadding`.
+  Если `selected` или нажато — фон `SkPressedContainer`, тень проседает.
+  `enabled = false` — не реагирует и не проседает.
+  С `selected = checked` используется и для чекбокса.
+- **`skPressArea(onClick)`** (модификатор) — увеличивает область нажатия у
+  _текста_ внутри уже существующей карточки (имя ингредиента, граммовка).
+
+> У чипов категорий **больше нет `FilterChip`** — чипы сделаны на `SkPressSurface`.
+> То же у кнопок «Опции» и у диалоговых кнопок (раньше был `ElevatedButton`/`TextButton`).
+
+**Диалоги** — не M3 `AlertDialog`, а свой `SkDialog`: `Dialog(...)` (из
+`androidx.compose.ui.window`) + `SkCard` с `CardRadius` и той же тенью;
+кнопки — `SkPressSurface` full-width, **вертикально** (пересчёт → отмена).
+Текст диалога: заголовок `SkText.screenTitle`, тело и кнопки —
+`SkText.itemTitle` SemiBold, цвет кнопок `onSurface` (чёрный).
+Токены: `DialogButtonPaddingH/V`, `DialogButtonGap`.
 
 ### Текст — 5 ролей (`TextTypes.kt`)
 
@@ -170,29 +201,52 @@ bodyMedium/labelLarge→ItemSubtitle, labelMedium/labelSmall→Caption) — чт
 | Токен | Значение |
 |---|---|
 | `ScreenPadding` | 8.dp |
-| `TopGap` | 8.dp |
+| `TopGap` | 6.dp |
 | `SectionGap` | 6.dp |
-| `ItemGap` | 6.dp |
+| `ItemGap` | 8.dp |
 | `CardPaddingH` / `CardPaddingV` | 16 / 14 dp |
-| `CardRadius` | 12.dp |
+| `CardRadius` | 8.dp |
+| `ChipRadius` / `ChipShape` | 8.dp — одна форма на все «нажимаемые» поверхности |
+| `ChipPaddingH/V` | 5 / 6 dp |
+| `ButtonPaddingH/V` | 16 / 10 dp |
+| `DialogButtonPaddingH/V` | 24 / 16 dp |
+| `DialogButtonGap` | 8.dp |
+| `InputFieldRadius` | 8.dp — скругление поля поиска / ввода |
 | `EmptyStateTop` | 20.dp |
 | `ListEndGap` | 10.dp |
-| `DrawerHeaderGap` | 36.dp — зазор между шапкой drawer («Меню» + логотип) и первым пунктом; половина высоты строки-карточки |
+| `DrawerHeaderGap` | 36.dp — зазор между шапкой drawer и первым пунктом |
+
+Токены экрана «Рецепт»:
+
+| Токен | Значение |
+|---|---|
+| `DetailIconSize` | 22.dp — карандаш и чекбокс |
+| `CheckTickStroke` | 4.dp — толщина штриха нарисованной галочки |
+| `CheckBoxPadding` | 2.dp — внутренний паддинг чекбокса |
+| `IngredientNameMaxWidth` | 180.dp — предел ширины названия |
+| `IngredientNameMaxLines` | 3 — до трёх строк, дальше `…` |
+| `IngredientDividerThickness` | 3.dp |
+| `IngredientDividerDash` / `Gap` | 4 / 8 dp — пунктир разделителя |
+| `IngredientDividerStart` / `End` | 55 / 0 dp — отступы линии от краёв (от паддинга карточки) |
+| `AmountTapPaddingH/V` | 8 / 4 dp — область нажатия на граммовку |
+| `FabPadding` / `FabIconSize` | 16 / 28 dp — круглая кнопка «Сброс» |
+| `FabScrollGap` | 96.dp — доп. скролл внизу, чтобы FAB не закрывал строки |
 
 ### Тени — `SkElevation.kt`
 
-- `SkElevationRaised = 8.dp` (было 6, подняли на 30 %)
-- `SkElevationPressed = 3.dp` (было 2)
+- `SkElevationRaised = 16.dp` (прошло 8 → 16)
+- `SkElevationPressed = 6.dp` (3 → 6)
 
-Все raised-элементы идут через `SkElevationRaised`: `SkCard`, `SkListItem`,
-`SkTopAppBar`, drawer, кнопки, чипы.
+Тени — платформенный `Modifier.shadow` через `SkShadow(elevation, shape)`;
+отклонённый эксперимент с `dropShadow`/`innerShadow` (см. «История откатов»).
 
 ### Компоненты
 
-- **`SkCard(modifier, onClick, containerColor)`** — `shadow(8.dp)` + `clip(RoundedCornerShape(CardRadius))` + `background(surface или containerColor)`. Если передан `onClick` — `clickable(indication = null)` и press-состояние: тень 3 dp + белая заливка.
-- **`SkListItem(title, subtitle, trailing, onClick, containerColor)`** — `SkCard` + `Row` с `SkText.itemTitle` / `SkText.itemSubtitle` / `SkText.caption`.
-- **`SkTopAppBar(title, onMenuClick, actions)`** — raised, скругление снизу 20 dp, гамбургер `Icons.Filled.Menu`.
-- **`chipElevation(selected)`** / **`chipColors()`** — чипы: 8 dp, выбранный = `SkPressedContainer` (белый), без обводки (`border = null` в экране).
+- **`SkCard(modifier, onClick, containerColor)`** — `shadow` + `clip(RoundedCornerShape(CardRadius))` + `background(surface или containerColor)`; при нажатии — тень 3 → 6 dp и белая заливка.
+- **`SkListItem(title, subtitle, trailing, onClick, containerColor)`** — `SkCard` + `Row`.
+- **`SkTopAppBar(title, onMenuClick, onBackClick, note, actions)`** — raised, скругление снизу 20 dp; `onBackClick` заменяет гамбургер на стрелку (`AutoMirrored.Filled.ArrowBack`); `note` — слово в скобках right после названия на той же базовой линии (`alignByBaseline()`), например «(пересчитан)».
+- **`SkPressSurface(modifier, shape, selected, enabled, containerColor, role, contentPadding, onClick, content)`** и **`SkPressLabel(text)`** — см. «Нажатие». Чипы, кнопки, FAB, диалоговые кнопки, чекбокс.
+- **`skPressArea(onClick)`** — модификатор для текста внутри карточки (имя ингредиента, граммовка).
 - **`textFieldColors()`** — поля: `SkInputBackground`, рамка прозрачная во всех состояниях.
 - **`SkBackground`** — вертикальный градиент, оборачивает контент `NavDisplay`.
 
@@ -216,85 +270,182 @@ bodyMedium/labelLarge→ItemSubtitle, labelMedium/labelSmall→Caption) — чт
 
 ### Навигация (`App.kt` + `screens/Destination.kt`)
 
-- `rememberNavBackStack(RecipeBaseKey)` + `NavDisplay(backStack, onBack, entryDecorators = [rememberSaveableStateHolderNavEntryDecorator(), rememberViewModelStoreNavEntryDecorator()], entryProvider = entryProvider { entry[RecipeBaseKey] {...}, entry[OptionsKey] {...} })`.
-- Переход из меню: `backStack.clear(); backStack.add(entry.key)` — разделы «равны», назад не ходит по ним.
-- `rememberViewModelStoreNavEntryDecorator()` — ViewModel привязан к записи стека.
-- `RecipeDetailKey(recipeId)` объявлен, но экран деталей ещё не сделан.
+- `rememberNavBackStack(RecipeBaseKey)` + `NavDisplay(...)` с `entryProvider`:
+  - `RecipeBaseKey` → `RecipeBaseDestination(recipes, onMenuClick, onRecipeClick)`
+  - `RecipeDetailKey(recipeId: String)` → `RecipeDetailDestination(recipe, onBackClick)`
+    (рецепт ищется как `recipes.firstOrNull { it.id == key.recipeId }`,
+    ненайден → `RecipeNotFoundScreen`)
+  - `OptionsKey` → `OptionsDestination(...)`
+- Переход в рецепт: `backStack.add(RecipeDetailKey(recipe.id))`, назад — `removeLastOrNull()`.
+- Переход из меню: `backStack.clear(); backStack.add(entry.key)` — разделы «равны».
+- `Recipe.id` = название рецепта (колонки id в CSV нет).
 
 ### Настройки (`SettingsRepository.kt`)
 
 - `preferencesDataStore(name = "sk_settings")` на `Context`.
-- `textScale: Flow<TextScaleStep>` — по имени enum (`"Small"`/`"Default"`/`"Large"`), неизвестное → `Default`.
-- `suspend fun setTextScale(step)`.
-- В `App.kt`: `val textScale by settings.textScale.collectAsState(initial = TextScaleStep.Default)` — **DataStore = единственный источник правды**; `onTextScaleChange = { scope.launch { settings.setTextScale(it) } }`.
-- Побочка: первый кадр может мигнуть `Default`, пока DataStore не прочитан.
+- `textScale: Flow<TextScaleStep>` — по имени enum, неизвестное → `Default`.
+- **`exportUri: Flow<String?>`** — URI документа, в который последний раз выгружали (тихая перезапись). `setExportUri(uri?)`.
+- **`lastExportAt: Flow<Long>`** — время последнего успешного экспорта (0 = никогда). `setLastExportAt(millis)`.
+- В `App.kt` всё читается `collectAsState(initial = …)` — DataStore единственный источник правды.
+
+## База рецептов (CSV, наружный файл)
+
+### Формат `sk_base.csv`
+
+Шапка: `Название рецепта,Категория,Ингредиент,Граммовка,Единица измерения,Описание рецепта`
+
+- **одна строка = один ингредиент**; поля рецепта (название/категория/описание)
+  пишутся **один раз** — в строке первого ингредиента, остальные строки этих колонок
+  пустые (`fill-down`). На чтении `decode` наследует значение сверху.
+- Разделитель — запятая, RFC 4180 (кавычки для `,` `"` переводов строк), **BOM**,
+  переводы строк `\r\n` (Excel-friendly).
+- `RecipeCategories`: Завтраки, Первое, Второе, Салаты и закуски, ВДХ, Прочее
+  (+ `AllCategories = "Все"` — первый чип = без фильтра).
+- `RecipeUnits`: г, кг, мл, л, шт.
+
+Код: `data/RecipeCsv.kt` (`encode/decode`, `FormatException` с русским текстом),
+`data/RecipeMerge.kt` (`mergeRecipes` → `MergeResult(recipes, added, changed, unchanged)`).
+
+### Хранение и импорт/экспорт
+
+- Файл базы: `filesDir/sk_base/sk_base.csv`. При отсутствии — копия `assets/sk_base.csv`.
+- `RecipeRepository`: `recipes: StateFlow<List<Recipe>>`, `load()`, `export(): String`,
+  `import(csv): Result<MergeResult>`.
+- **Импорт = слияние, НЕ замена**: новые добавляются, изменённые обновляются (побеждает
+  файл), рецепты, которых нет в файле — **остаются**. Удалить через импорт нельзя.
+- Формат строгий: любая ошибка в строке → файл не применяется, сообщение
+  «Ошибка файла: Строка N: …».
+- **Экспорт** — `App.kt`: `exportLauncher` (`PersistableCreateDocument`, свой контракт
+  с `FLAG_GRANT_PERSISTABLE_URI_PERMISSION`), имя по умолчанию `sk_base.csv`.
+  После успеха URI и время сохраняются; следующие нажатия пишут **молча** в тот же
+  файл. Если файл удалён/права отозваны — `exportUri` сбрасывается, показывается пикер.
+- **Импорт** — `ActivityResultContracts.OpenDocument` с `arrayOf("text/csv", "*/*")`.
+- **Грабли (важно)**: если пользователь выбирает Google Диск, Drive создаёт
+  **Google-документ** (синяя иконка), а не файл; запись CSV в него не работает
+  («Предварительный просмотр недоступен»). Делали на это запреты через
+  `isCsvDocument` — их **откатили по просьбе пользователя** (см. «История откатов»).
+  Сейчас ограничений нет: пишем куда выбрали. Для настоящего CSV — сохранять в
+  «Мои файлы» / внутреннюю память.
+- Сообщения в «Опциях»: `База выгружена` / `База загружена, новых: N, изменённых: M`
+  / `База не изменилась: N рецептов` (снекбар, свой `SkSnackbar` на `SkCard`).
+  Компонент `DatabaseStatus(id: Long, message: String)` — id растёт, чтобы одинаковый
+  текст показывался каждый раз.
+- Подпись под кнопками: `Посл. сохр.: dd.MM.yyyy HH:mm` (`SkText.itemSubtitle`).
 
 ## Экраны
 
 ### «База рецептов» (`RecipeBaseScreen.kt`)
 - `SkTopAppBar("База рецептов", onMenuClick)`.
-- `OutlinedTextField` поиск (placeholder «Поиск по названию или категории»), `borderless`, `textFieldColors()`.
-  - **`textStyle = SkText.itemTitle`** — вводимый пользователем текст размером с название предмета (21 sp); плейсхолдер остался `SkText.itemSubtitle`.
-- Ряд `FilterChip` категорий (горизонтальный скролл, `border = null`, `chipElevation`, `chipColors`).
-- `LazyColumn` из `SkListItem` (title = рецепт, subtitle = категория, trailing = «25 мин»).
-- Фильтрация: и по тексту, и по категории (`remember(query, category)`).
-- Пустое состояние: «Ничего не найдено».
+- `OutlinedTextField` поиск (placeholder «Поиск по названию или категории»),
+  `textFieldColors()`, `shape = RoundedCornerShape(SkDimens.InputFieldRadius)`, `textStyle = SkText.itemTitle`.
+- Ряд чипов категорий — **`SkPressSurface` + `SkPressLabel`** (не `FilterChip`); первый чип — `Все`.
+- `LazyColumn` из `SkListItem` (title = рецепт, subtitle = категория,
+  trailing = «3 ингредиента»), `onClick` → открывает экран рецепта.
+- Фильтрация по тексту и категории; пустое состояние — «Ничего не найдено».
 
 ### «Опции» (`OptionsScreen.kt`)
 - `SkTopAppBar("Опции", onMenuClick)`.
-- `SkCard`: `Text("Размер текста", SkText.heading)` + три `OptionButton` в `Row` (weight 1f каждый): «−15», «Норм», «+15».
-- `OptionButton` = `ElevatedButton` со своим `interactionSource`: `SkElevationRaised/Pressed`, `containerColor = if (selected || pressed) SkPressedContainer else surface` (при нажатии белеет, даже если не выбран).
-- Подписи текста «Текущий размер» **удалены** по просьбе.
+- Карточка «Размер текста» (`CardHeading` = `SkText.screenTitle`) + три `OptionButton`
+  («−15 / Норм / +15`) — `SkPressSurface` с `selected`.
+- Карточка «База рецептов»: две кнопки «Выгрузить базу» / «Загрузить базу»
+  (тоже `SkPressSurface`), ниже — `Посл. сохр.: …` когда есть.
+- `databaseStatus: DatabaseStatus?` — снекбар (`SkSnackbar` на `SkCard`), ключ `id`.
+
+### «Рецепт» (`RecipeDetailScreen.kt`)
+- `SkTopAppBar(title = recipe.title, onBackClick, note = if (state.isScaled) "пересчитан")`.
+- Список ингредиентов — **одна `SkCard`**, строки `IngredientRow` разделены
+  пунктирным `IngredientDivider` (нарисован в `drawBehind`, штрихи
+  `IngredientDividerDash`/`Gap`, отступы `Start`/`End`, без фейда).
+- Строка ингредиента (по центру высоты): `CheckBoxButton` → имя (`maxLines = 3`,
+  `maxWidth = IngredientNameMaxWidth`, тап → `NameDialog` с полным названием) →
+  карандаш `Icons.Filled.Edit` цвета `SkFabContainer` (если его правили) →
+  `Spacer(weight 1f)` → граммовка (`skPressArea` → `AmountDialog`).
+- Чекбокс — `SkPressSurface` с `selected = checked`; галочка нарисована вручную
+  (`Canvas` + `Path` + `Stroke(CheckTickStroke)`, _не_ `Icons.Filled.Check`).
+  Отмеченный ингредиент зачёркивается `TextDecoration.LineThrough`.
+- **Пересчёт** (`RecipeScaler.kt`): тап по граммовке → `AmountDialog`
+  («Сейчас в рецепте: …», поле ввода; при фокусе поле чистится) →
+  `scaleFactorFor(amount, newAmount)` → масштабируется **весь рецепт**
+  (`RecipeState.scale`, `editedIndex`), все значения → `roundToOneDecimal`.
+  «шт» округляются до целых, дробные — одна цифра после запятой.
+  Ввод в поле: `filterAmountInput` — ≤ 4 цифр, ≤ 1 знак после запятой, знак не принимается.
+- `RecipeState` живёт в back-stack-записи (не сохраняется — выходишь из рецепта,
+  всё сброшено). `hasChanges` / `isScaled`.
+- **«Сброс»** — круглая `ResetFab` (FAB в `Scaffold.floatingActionButton`, `CircleShape`,
+  `SkFabContainer`), появляется только при `hasChanges`; нажатие → диалог с подтверждением.
+- Описание — последняя карточка под списком, `SkText.itemTitle` SemiBold.
+- Диалоги — свой `SkDialog` (см. «Нажатие»); `DialogText`, `DialogButtons`
+  (вертикально), `NameDialog` — без кнопок, тап снаружи закрывает.
+- `RecipeNotFoundScreen` — когда рецепта по ключу уже нет в базе.
 
 ## Тесты / сборка / CI
 
-- `./gradlew :app:assembleDebug`, `./gradlew :app:testDebugUnitTest` — оба зелёные (1 юнит-тест).
-- GitHub Actions: `.github/workflows/build.yml` — JDK 25, `android-actions/setup-android@v3` ставит `platforms;android-37.2`, `build-tools;36.0.0`, `platform-tools`; затем `assembleDebug` + `testDebugUnitTest`. Первые прогоны падали (нет android-37.2 на раннере; `gradlew` был 100644 → exit 126) — сейчас зелёный.
-- Репозиторий: `https://github.com/Dutyplumber/SK.git`, ветка `main`, **публичный**. Правило защиты ветки создано, но владелец его обходит (push напрямую работает; в пуше видно `Bypassed rule violations ... Required status check "Assemble and test"`).
+- `./gradlew :app:assembleDebug`, `./gradlew :app:testDebugUnitTest` — **43 юнит-теста**, зелёные:
+  `RecipeCsvTest`, `RecipeMergeTest`, `RecipeScalerTest`, `SkBaseAssetTest` (+ `ExampleUnitTest`).
+- GitHub Actions: `.github/workflows/build.yml` — JDK 25, `android-actions/setup-android@v3` ставит `platforms;android-37.2`, `build-tools;36.0.0`, `platform-tools`; затем `assembleDebug` + `testDebugUnitTest`.
+- Репозиторий: `https://github.com/Dutyplumber/SK.git`, ветка `main`, **публичный**. Правило защиты ветки создано, но владелец его обходит (push напрямую работает).
 
 ## Состояние git (на момент паузы)
 
-- **Последний коммит:** `4e47058` «Press feedback: white fill and elevation drop, no ripple» — 7 файлов, +121/−25. Запушен в `origin/main`, дерево чистое.
-- Предыдущий: `802bcf8` «Options screen, Navigation3, DataStore, Onest, logo, drawer rework».
-- В `4e47058` вошло: press-фидбэк без ripple (тень+белая заливка), `OptionButton`/чипы/`SkCard`, поиск `SkText.itemTitle`, `DrawerHeaderGap`, `SkPressedPeach = #FFFFFF`.
-- **Важно:** свежий APK был установлен только на `R52Y40105MP` (USB) в 06:20. На `192.168.50.231:41797` (Wi-Fi) — сборка от 05:16, то есть без press-фидбэка. Перед проверкой — переустановить.
+- **Последний коммит:** `07a2f93` «Recipe base: CSV import/export, recipe detail screen, unified press language» — 24 файла, +2552/−144. Он ещё не запушен в origin (сделать `git push`).
+- Предыдущие: `baf3490` (контекст), `4e47058` (press feedback), `802bcf8` (Options/Navigation3/DataStore).
 - В Android Studio файлы могут быть помечены красным/коричневым — это «изменён», а не ошибка.
 - Неиспользуемый `res/drawable/sklogosolid.jpg` — для будущего стартового экрана, не подключать.
-- Папка `incoming/` (исходники логотипов: `SKlogo.png`, `sklogosolid.jpg`) лежит в корне — если не нужна, удалить/добавить в `.gitignore`.
+- Папка `incoming/` (исходники логотипов) лежит в корне — если не нужна, удалить/добавить в `.gitignore`.
+
+## История откатов (чтобы не наступить дважды)
+
+- **`dropShadow` / `innerShadow`** ("анти-элевация" поля поиска, своя тень вместо платформенной) — не понравилось, откатили. Тени — только платформенный `Modifier.shadow`.
+- **Запреты на выбор места выгрузки** (`isCsvDocument`, `ExportTarget` с `CloudDocumentAuthorities`) — пользователь: «надо сохранять куда угодно», убрано. Сейчас пишем без проверок, тихая перезапись работает всегда.
+- **Дата в имени файла выгрузки** (`sk_base_2026-12-25_09-41.csv`) — откатили: имя снова простое `sk_base.csv`.
+- **Белый рипл** на чипах и кнопках — откатили: при удержании рипл вымывал текст в серый. Ripple выключен полностью (`SkRipple = null`).
+- **Карточка на каждый ингредиент** — пробовали, откатили: список снова в одной карточке.
+- **Отдельные чипы `FilterChip` / кнопки `ElevatedButton`** — заменены на `SkPressSurface`.
+- **Хрупкие тесты ассета** — не зашивать число ингредиентов в тест (ассет меняется по просьбе пользователя).
 
 ## Известные незаконченные вещи / идеи
 
-- Экран **детали рецепта** (`RecipeDetailKey` готов, UI нет).
+- **Удаление рецепта** — через импорт нельзя (слияние не удаляет). Нужна отдельная кнопка/жест в деталях.
 - **Стартовый экран** с `sklogosolid.jpg`.
-- **Иконки** — пока только `Icons.Filled.Menu`; идея: Phosphor/Tabler как `ImageVector`.
-- `nunito_*` шрифтов больше нет (заменён на Onest).
+- **Иконки** — сейчас `Menu`, `Edit`, `Refresh`, `ArrowBack` из `material-icons-core`; галочка своя (Canvas).
 - `LogoSize` в dp — логотип **не** масштабируется вместе с размером текста.
-- Drawer: свайпа нет (сознательно), закрытие — по Back/scope/скрим-тап.
-- **Белый цвет как акцент**: если белый press/selected окажется слишком резким — можно развести: pressed `#F2F2F2`, selected чистый белый (пользователь пока сказал «очень хорошо», не трогать).
-- Качество press-состояния на чипах (`FilterChip`) не проверено: у чипов теперь нет ripple, только просадка тени — белый только у выбранного.
+- Drawer: свайпа нет (сознательно), закрытие — по Back/скрим-тап.
+- Выгрузка на Google Диск создаёт Google-документ, не CSV — поведение Drive, не наше.
+- `sk_base.csv` в ассете — демо-данные для ручной проверки экрана рецепта:
+  длинные названия молока/яйца/муки (3 строки), описание ×10, «шт» у длинных.
+  После изменения ассета для проверки ставить с `adb shell pm clear com.sk.app`.
 
 ## Процесс работы (как мы делали)
 
-- Деплой: `adb install -r app-debug.apk` на `192.168.50.231:41797` (SM-N770F, Wi-Fi) или `R52Y40105MP` (SM-X626B, USB). Скриншоты: `adb shell screencap` + `pull`.
-- **Всегда сверять, что установлена свежая сборка**: сравнить дату `app/build/outputs/apk/debug/app-debug.apk` и `adb shell dumpsys package com.sk.app | grep lastUpdateTime`. Был случай: жалоба «не работает», а на обоих устройствах стояла старая сборка.
+- **Устройство пользователя — только SM-N770F (Wi-Fi)**, подключено по ADB
+  по TLS-сериалу `adb-RF8NB1H33FV-HrRxdX._adb-tls-connect._tcp` (IP 192.168.50.231).
+  Планшет SM-X626B (`R52Y40105MP`) — **не трогать** (просьба пользователя).
+- Скриншоты: `adb shell screencap -p /sdcard/x.png` + `adb pull` — складывать
+  в `.artifacts/.../scratch/`, затем `read_file` (картинка читается).
 - UI проверяли через `ui_state` (дерево) — сверять bounds/тексты.
-- Правки — через `write_file` / `replace_file_content` / `multi_replace_file_content`; **кириллицу не заменять через PowerShell** (было ломание кодировки: `Set-Content -Encoding UTF8` портил русский текст → потом чистили).
-- `run_shell_command` в этой сессии ломался (`Invalid argument ... commandLine`) — пользователь делал переименование/удаление файлов руками.
-- Логотип: `res/drawable/sklogo.png` (имя ресурса — только `a-z0-9_`, заглавные буквы запрещены!).
+- Правки — через `write_file` / `replace_file_content` / `multi_replace_file_content`; **кириллицу не заменять через PowerShell**.
+- Сборка: `gradle_build(:app:testDebugUnitTest :app:assembleDebug)`; деплой:
+  `adb install -r app/build/outputs/apk/debug/app-debug.apk`.
+- **Всегда сверять, что установлена свежая сборка**: сравнить дату APK и
+  `adb shell dumpsys package com.sk.app | grep lastUpdateTime`. Был случай:
+  жалоба «не работает», а на устройстве стояла старая сборка.
+- Планирование: использовать `update_progress_ui` (фазы/шаги) для крупных задач;
+  `set_plan_state` — только когда пользователь сам перешёл в /plan.
+- Логотип: `res/drawable/sklogo.png` (имя ресурса — только `a-z0-9_`).
 
 ## Команды на день
 
 ```powershell
-# Wi-Fi устройство
-& "D:\AndrooidSDK\platform-tools\adb.exe" connect 192.168.50.231:41797
-& "D:\AndrooidSDK\platform-tools\adb.exe" -s 192.168.50.231:41797 install -r app\build\outputs\apk\debug\app-debug.apk
+# Устройство пользователя — N770F по Wi-Fi ADB (TLS-серийник)
+$d = "adb-RF8NB1H33FV-HrRxdX._adb-tls-connect._tcp"
+& "D:\AndrooidSDK\platform-tools\adb.exe" -s $d install -r app\build\outputs\apk\debug\app-debug.apk
+& "D:\AndrooidSDK\platform-tools\adb.exe" -s $d shell am force-stop com.sk.app; am start -n com.sk.app/.MainActivity
 
-# USB устройство
-& "D:\AndrooidSDK\platform-tools\adb.exe" -s R52Y40105MP install -r app\build\outputs\apk\debug\app-debug.apk
-& "D:\AndrooidSDK\platform-tools\adb.exe" -s R52Y40105MP shell am force-stop com.sk.app; am start -n com.sk.app/.MainActivity
+# подтянуть новую ассет-базу (только если менялся assets/sk_base.csv)
+& "D:\AndrooidSDK\platform-tools\adb.exe" -s $d shell pm clear com.sk.app
 
 # проверка, что поставилось именно свежее
-& "D:\AndrooidSDK\platform-tools\adb.exe" -s R52Y40105MP shell dumpsys package com.sk.app | Select-String lastUpdateTime
+& "D:\AndrooidSDK\platform-tools\adb.exe" -s $d shell dumpsys package com.sk.app | Select-String lastUpdateTime
 Get-ChildItem app\build\outputs\apk\debug\app-debug.apk | Select-Object LastWriteTime
 ```
 
