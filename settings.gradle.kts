@@ -22,5 +22,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "SKtest"
+rootProject.name = "sc"
 include(":app")

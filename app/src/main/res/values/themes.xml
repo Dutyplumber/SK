@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
 
     <!--
@@ -6,7 +6,7 @@
         the window before the first Compose frame: no action bar and transparent
         system bars, so edge-to-edge has no flash of the wrong color on launch.
     -->
-    <style name="Theme.Sk" parent="android:Theme.Material.Light.NoActionBar">
+    <style name="Theme.Sc" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">true</item>

@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "com.sk.app"
+    namespace = "com.sc.app"
     compileSdk {
         version = release(37) {
             minorApiLevel = 2
@@ -13,7 +13,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.sk.app"
+        applicationId = "com.sc.app"
         minSdk = 24
         targetSdk = 37
         versionCode = 1
