@@ -2,8 +2,8 @@ package com.sk.app.ui.theme
 
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LocalRippleConfiguration
+import androidx.compose.material3.LocalRippleThemeConfiguration
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RippleConfiguration
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -51,9 +51,10 @@ private val LightColorScheme = lightColorScheme(
  *
  * [textScale] multiplies the app text roles — see [TextRole].
  *
- * A soft peach ripple is provided app-wide through [LocalRippleConfiguration]:
- * it is the single warm colour in the whole design and it only ever appears
- * while something is being pressed.
+ * Ripples are switched off app-wide. A press is shown by pressing the surface
+ * down instead: the elevation drops and the fill turns white — see [SkCard].
+ * [SkRipple] (transparent colour) and [SkRippleTheme] are both needed, because
+ * a ripple falls back to the content colour when its own colour is unspecified.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -67,7 +68,8 @@ fun SkTheme(
         shapes = AppShapes,
     ) {
         CompositionLocalProvider(
-            LocalRippleConfiguration provides RippleConfiguration(color = SkPressedPeach),
+            LocalRippleConfiguration provides SkRipple,
+            LocalRippleThemeConfiguration provides SkRippleTheme,
         ) {
             ProvideTextStyles(textScale, content)
         }

@@ -60,9 +60,11 @@ val SkGradientBottomLight = Color(0xFFB6B6B6)
 val SkInputBackground = Color(0xFFFDFDFD)
 
 /**
- * Accent tint: terracotta-milk, the only warm colour in the app. Used both for
- * the ripple of a pressed element and as the container of a selected chip or
- * option button.
+ * Press / selection tint: pure white. Used both for the ripple of a pressed
+ * element and as the container of a selected chip or option button, so the
+ * lightest tone in the app always means "the user's current choice".
+ *
+ * The name is historical — the tint used to be a warm terracotta.
  */
-val SkPressedPeach = Color(0xFFE7C3AF)
+val SkPressedPeach = Color(0xFFFFFFFF)
 

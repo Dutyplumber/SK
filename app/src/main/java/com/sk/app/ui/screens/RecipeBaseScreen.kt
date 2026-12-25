@@ -87,6 +87,9 @@ fun RecipeBaseScreen(
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
+                // The typed text uses the item title role — one step bigger than
+                // the placeholder, so what the user has entered reads first.
+                textStyle = SkText.itemTitle,
                 placeholder = { Text("Поиск по названию или категории", style = SkText.itemSubtitle) },
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),

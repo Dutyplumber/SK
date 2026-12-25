@@ -1,5 +1,7 @@
 package com.sk.app.ui.screens
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,6 +18,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.tooling.preview.Preview
@@ -25,7 +29,7 @@ import com.sk.app.ui.theme.SkCard
 import com.sk.app.ui.theme.SkDimens
 import com.sk.app.ui.theme.SkElevationPressed
 import com.sk.app.ui.theme.SkElevationRaised
-import com.sk.app.ui.theme.SkPressedPeach
+import com.sk.app.ui.theme.SkPressedContainer
 import com.sk.app.ui.theme.SkText
 import com.sk.app.ui.theme.SkTheme
 import com.sk.app.ui.theme.TextScaleStep
@@ -100,9 +104,12 @@ fun OptionsScreen(
 /**
  * One option button: the same elevated look as every other button in the app.
  *
- * The selected one is filled with the same soft peach the ripple uses, so
- * "selected" and "being pressed" share one vocabulary: peach means the option
- * the user is dealing with right now.
+ * The selected one is filled with [SkPressedContainer] — the same white a
+ * pressed surface shows — so "selected" and "being pressed" share one
+ * vocabulary: white means the option the user is dealing with right now.
+ *
+ * There is no ripple: a press sinks the button ([SkElevationPressed]) and, for
+ * an unselected option, flashes it white.
  */
 @Composable
 private fun OptionButton(
@@ -111,16 +118,21 @@ private fun OptionButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+
     ElevatedButton(
         onClick = onClick,
         modifier = modifier,
+        interactionSource = interactionSource,
         elevation = ButtonDefaults.elevatedButtonElevation(
             defaultElevation = SkElevationRaised,
             pressedElevation = SkElevationPressed,
         ),
         colors = ButtonDefaults.elevatedButtonColors(
-            containerColor = if (selected) {
-                SkPressedPeach
+            // While pressed the button is white whether or not it is selected.
+            containerColor = if (selected || pressed) {
+                SkPressedContainer
             } else {
                 MaterialTheme.colorScheme.surface
             },

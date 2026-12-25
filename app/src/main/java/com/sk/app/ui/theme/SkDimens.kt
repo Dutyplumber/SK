@@ -35,4 +35,10 @@ object SkDimens {
 
     /** Bottom breathing room after the last list item. */
     val ListEndGap: Dp = 10.dp
+
+    /**
+     * Half the height of a list row — the gap between the drawer header
+     * (wordmark + logo) and the first menu row.
+     */
+    val DrawerHeaderGap: Dp = 36.dp
 }

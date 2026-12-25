@@ -189,7 +189,13 @@ fun SkNavigationDrawer(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = SkDimens.ScreenPadding),
+                    // Half a row of air between the header and the first entry,
+                    // so the panel does not start with a block of cards.
+                    .padding(
+                        start = SkDimens.ScreenPadding,
+                        end = SkDimens.ScreenPadding,
+                        top = SkDimens.DrawerHeaderGap,
+                    ),
                 verticalArrangement = Arrangement.spacedBy(SkDimens.ItemGap),
             ) {
                 SkDrawerEntries.forEach { entry ->
