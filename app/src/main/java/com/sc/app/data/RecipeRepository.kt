@@ -83,6 +83,24 @@ class RecipeRepository(private val context: Context) {
         true
     }
 
+    /**
+     * Adds a new recipe to the base and rewrites the file right away — so it
+     * survives an export, an import and a restart.
+     *
+     * A recipe whose id (its title) is already taken is not added: the base is
+     * keyed by the title, so saving would silently overwrite another recipe.
+     * The caller gets `false` instead and can tell the user.
+     */
+    suspend fun add(recipe: Recipe): Boolean = withContext(Dispatchers.IO) {
+        val current = _recipes.value
+        if (current.any { it.id == recipe.id }) return@withContext false
+        val updated = current + recipe
+        folder.mkdirs()
+        file.writeText(RecipeCsv.encode(updated))
+        _recipes.value = updated
+        true
+    }
+
     private fun readFile(): List<Recipe> = runCatching {
         RecipeCsv.decode(file.readText())
     }.getOrDefault(emptyList())

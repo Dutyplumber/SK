@@ -22,19 +22,19 @@ enum class TextRole(
     val weight: FontWeight,
 ) {
     /** Название — the biggest caption on a screen, e.g. the section heading. */
-    Heading(baseSize = 30f, lineHeightRatio = 1.35f, weight = FontWeight.SemiBold),
+    Heading(baseSize = 35f, lineHeightRatio = 1.35f, weight = FontWeight.SemiBold),
 
     /** Название экрана — the text in the top app bar. */
-    ScreenTitle(baseSize = 24f, lineHeightRatio = 1.27f, weight = FontWeight.Bold),
+    ScreenTitle(baseSize = 28f, lineHeightRatio = 1.27f, weight = FontWeight.Bold),
 
     /** Название предмета — a row title, e.g. a recipe name. */
-    ItemTitle(baseSize = 21f, lineHeightRatio = 1.43f, weight = FontWeight.Bold),
+    ItemTitle(baseSize = 24f, lineHeightRatio = 1.43f, weight = FontWeight.Bold),
 
     /** Подпись предмета — the secondary line under an item title. */
-    ItemSubtitle(baseSize = 18f, lineHeightRatio = 1.33f, weight = FontWeight.SemiBold),
+    ItemSubtitle(baseSize = 21f, lineHeightRatio = 1.33f, weight = FontWeight.SemiBold),
 
     /** Служебный мелкий — captions, hints, counters. */
-    Caption(baseSize = 14f, lineHeightRatio = 1.4f, weight = FontWeight.SemiBold),
+    Caption(baseSize = 16f, lineHeightRatio = 1.4f, weight = FontWeight.SemiBold),
 }
 
 /**

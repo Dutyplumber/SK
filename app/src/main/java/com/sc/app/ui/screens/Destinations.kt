@@ -99,14 +99,17 @@ fun OptionsDestination(
 )
 
 /**
- * «Редактор» — создание нового рецепта. Пока пустой экран; обёртка нужна,
- * чтобы [com.sc.app.ui.App] не знал о форме редактора.
+ * «Редактор» — создание нового рецепта. Обёртка нужна, чтобы
+ * [com.sc.app.ui.App] не знал о форме редактора: экран отдаёт готовый рецепт
+ * через [onSave], приложение пишет его в базу.
  */
 @Composable
 fun RecipeEditorDestination(
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onSave: (Recipe) -> Unit = {},
 ) = RecipeEditorScreen(
     modifier = modifier,
     onBackClick = onBackClick,
+    onSave = onSave,
 )

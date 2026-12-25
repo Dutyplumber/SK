@@ -38,6 +38,7 @@ import com.sc.app.ui.theme.ScDimens
 import com.sc.app.ui.theme.ScPressLabel
 import com.sc.app.ui.theme.ScPressSurface
 import com.sc.app.ui.theme.ScText
+import com.sc.app.ui.theme.ScKeyboardOptions
 import com.sc.app.ui.theme.ScTheme
 import com.sc.app.ui.theme.textFieldColors
 
@@ -118,6 +119,8 @@ fun RecipeBaseScreen(
                 singleLine = true,
                 shape = searchShape,
                 colors = textFieldColors(),
+                // Без проверки орфографии: см. ScKeyboardOptions.
+                keyboardOptions = ScKeyboardOptions,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = ScDimens.ScreenPadding),

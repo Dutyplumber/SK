@@ -287,6 +287,15 @@ fun App() {
                         entry<RecipeEditorKey> {
                             RecipeEditorDestination(
                                 onBackClick = { backStack.removeLastOrNull() },
+                                onSave = { recipe ->
+                                    // Новый рецепт пишется в базу сразу и
+                                    // заменяет собой редактор: после сохранения
+                                    // возвращаться в форму незачем.
+                                    scope.launch {
+                                        recipesRepository.add(recipe)
+                                        backStack.removeLastOrNull()
+                                    }
+                                },
                             )
                         }
                         entry<RecipeDetailKey> { key ->

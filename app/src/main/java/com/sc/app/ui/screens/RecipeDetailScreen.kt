@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
@@ -69,6 +68,7 @@ import com.sc.app.ui.theme.ScDimens
 import com.sc.app.ui.theme.ScFabContainer
 import com.sc.app.ui.theme.ScPressSurface
 import com.sc.app.ui.theme.ScText
+import com.sc.app.ui.theme.ScKeyboardOptions
 import com.sc.app.ui.theme.ScTheme
 import com.sc.app.ui.theme.scPressArea
 import com.sc.app.ui.theme.textFieldColors
@@ -719,7 +719,8 @@ private fun AmountDialog(
             textStyle = DialogBody,
             shape = RoundedCornerShape(ScDimens.InputFieldRadius),
             colors = textFieldColors(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            // Без проверки орфографии: см. ScKeyboardOptions.
+            keyboardOptions = ScKeyboardOptions.copy(keyboardType = KeyboardType.Decimal),
             modifier = Modifier
                 .fillMaxWidth()
                 .onFocusChanged { focusState ->

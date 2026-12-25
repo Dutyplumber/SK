@@ -136,6 +136,9 @@ object ScDimens {
     val FabPadding: Dp = 16.dp
     val FabIconSize: Dp = 28.dp
 
+    /** Зазор между двумя круглыми кнопками в столбике (редактор). */
+    val FabGap: Dp = 12.dp
+
     /**
      * Extra scroll room under the last row of the recipe list, so the floating
      * «Сброс» button never hides it: the button's height plus a small margin.
@@ -154,6 +157,40 @@ object ScDimens {
      * (wordmark + logo) and the first menu row.
      */
     val DrawerHeaderGap: Dp = 36.dp
+
+    /** Ширина строки ингредиента в редакторе: имя + граммовка + единица + удалить. */
+    val EditorIngredientNameMaxWidth: Dp = 120.dp
+
+    /** Размер иконки «удалить» в строке ингредиента редактора. */
+    val EditorIconSize: Dp = 22.dp
+
+    /** Внутренний отступ кнопки-крестика удаления ингредиента. */
+    val EditorDeletePadding: Dp = 4.dp
+
+    /** Зазор между полями в карточке редактора. */
+    val EditorFieldGap: Dp = 8.dp
+
+    /** Зазор между карточками в редакторе. */
+    val EditorCardGap: Dp = 6.dp
+
+    /** Ширина поля граммовки в строке ингредиента (было 72 — стало вдвое шире). */
+    val EditorAmountFieldWidth: Dp = 144.dp
+
+    /** Ширина чипа единицы измерения в строке ингредиента. */
+    val EditorUnitChipPaddingH: Dp = 14.dp
+
+    /** Зазор между чипами единиц в одной строке. */
+    val EditorChipGap: Dp = 4.dp
+
+    /** Внутренний отступ текста внутри белого окна поля ввода. */
+    val FieldInnerPaddingH: Dp = 16.dp
+    val FieldInnerPaddingV: Dp = 14.dp
+
+    /**
+     * Высота полей граммовки и единицы измерения в строке ингредиента:
+     * стандартная высота M3-поля — единая для обоих.
+     */
+    val EditorFieldHeight: Dp = 56.dp
 
     // --------------------------------------------------------------- старт
 

@@ -6,6 +6,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.RippleConfiguration
@@ -147,3 +148,13 @@ fun textFieldColors() = OutlinedTextFieldDefaults.colors(
     disabledBorderColor = Color.Transparent,
     errorBorderColor = Color.Transparent,
 )
+
+/**
+ * Настройки клавиатуры для всех полей приложения: без системной проверки
+ * орфографии и автозамены.
+ *
+ * Android подчёркивает слово под курсором кривым красным (или чёрным) росчерком
+ * и молча правит «ошибки» — в рецептах это только мешает: названия блюд и
+ * продуктов по словарю не проверить. Поэтому — на каждом поле ввода.
+ */
+val ScKeyboardOptions: KeyboardOptions = KeyboardOptions(autoCorrectEnabled = false)
