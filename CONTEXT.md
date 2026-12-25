@@ -76,9 +76,9 @@ app/src/main/java/com/sc/app/
     ├── PersistableCreateDocument.kt — свой контракт CreateDocument с persistable-грантом
     ├── components/
     │   ├── ScTopAppBar.kt    — шапка (hamburger или стрелка назад, note в скобках) + ScTopBarAction
-    │   ├── ScDrawer.kt       — свой drawer (без свайпа), анимация 300 ms, DrawerEntry(under)
-    │   └── ScListItem.kt     — карточка-строка (title/subtitle/trailing/onClick); без подписи —
-    │                           та же высота, заголовок по центру (SingleLineTitle)
+│   └── ScListItem.kt     — карточка-строка (title/subtitle/trailing/onClick); без подписи —
+│                           та же высота, заголовок по центру (SingleLineTitle)
+    ├── ScAutoScroll.kt     — scBringCursorIntoView, rememberImeVisible/BottomPx, ImplicitBlurOnImeHide
     ├── model/
     │   ├── Recipe.kt         — Recipe, Ingredient, RecipeCategories, RecipeUnits
     │   └── RecipeScaler.kt   — состояние пересчёта: RecipeState, scaleFactorFor,
@@ -177,11 +177,11 @@ Ripple в приложении выключен глобально (`LocalRipple
 
 | Enum | Русское имя | Base | Weight |
 |---|---|---|---|
-| `Heading` | Название | **30** | SemiBold |
-| `ScreenTitle` | Название экрана | **24** | **Bold** |
-| `ItemTitle` | Название предмета | **21** | **Bold** |
-| `ItemSubtitle` | Подпись предмета | **18** | SemiBold |
-| `Caption` | Служебный мелкий | **14** | SemiBold |
+| `Heading` | Название | **35** | SemiBold |
+| `ScreenTitle` | Название экрана | **28** | **Bold** |
+| `ItemTitle` | Название предмета | **24** | **Bold** |
+| `ItemSubtitle` | Подпись предмета | **21** | SemiBold |
+| `Caption` | Служебный мелкий | **16** | SemiBold |
 
 `TextScaleStep` (переключатель «−15 / Норм / +15»):
 `Small(0.85f, "−15")`, `Default(1.0f, "Норм")`, `Large(1.15f, "+15")`.
@@ -189,11 +189,11 @@ Ripple в приложении выключен глобально (`LocalRipple
 
 | Роль | −15 | Норм | +15 |
 |---|---|---|---|
-| Название | 26 | 30 | 35 |
-| Название экрана | 20 | 24 | 28 |
-| Название предмета | 18 | 21 | 24 |
-| Подпись предмета | 15 | 18 | 21 |
-| Служебный мелкий | 12 | 14 | 16 |
+| Название | 30 | 35 | 40 |
+| Название экрана | 24 | 28 | 32 |
+| Название предмета | 20 | 24 | 28 |
+| Подпись предмета | 18 | 21 | 24 |
+| Служебный мелкий | 14 | 16 | 18 |
 
 В коде: `ScText.heading / screenTitle / itemTitle / itemSubtitle / caption`.
 `scaledTypography()` мапит слоты M3 (headlineSmall→ScreenTitle, titleMedium→Heading,
@@ -432,10 +432,45 @@ bodyMedium/labelLarge→ItemSubtitle, labelMedium/labelSmall→Caption) — чт
 - `RecipeNotFoundScreen` — когда рецепта по ключу уже нет в базе.
 
 ### «Редактор» (`RecipeEditorScreen.kt`)
-- Пока **пустой**: `ScTopAppBar("Новый рецепт", onBackClick)` + пустой `Box(fillMaxSize)` под ней.
-- Вход: пункт меню «Новый рецепт» (`DrawerEntry(RecipeEditorKey, under = RecipeBaseKey)`) —
-  стек `[База рецептов, Редактор]`, назад → база; и «+» (`ScTopBarAction(Icons.Filled.Add)`,
-  `contentDescription = "Новый рецепт"`) справа в шапке базы — `backStack.add(RecipeEditorKey)`.
+- **Полная форма** нового рецепта: название, категория чипами, список ингредиентов, описание.
+- Вход: меню «Новый рецепт» (`DrawerEntry(RecipeEditorKey, under = RecipeBaseKey)` — стек `[База, Редактор]`,
+  назад → база) и «+» в шапке базы (`backStack.add(RecipeEditorKey)`).
+- Состояние — `RecipeDraft` / `IngredientDraft` (`ui/model/RecipeDraft.kt`): сырые строки.
+  `toRecipe()` — строгая проверка: название, категория, описание и **каждая** строка
+  ингредиента (имя + положительная граммовка). `canSave`, `isPristine`.
+- Поля — как на базе: `OutlinedTextField(textFieldColors())` без карточки, с `padding(ScreenPadding)`;
+  `textFieldColors()`, `ScKeyboardOptions` (без орфографии — см. ниже).
+- Категория — **самостоятельный** ряд чипов (`Row.horizontalScroll.padding(ScreenPadding)`), как на базе;
+  повторный тап снимает выбор.
+- Ингредиенты — одна `ScCard`, строки `EditorIngredientRow`: имя (`maxLines = IngredientNameMaxLines` —
+  растёт до 3 строк), граммовка (`filterAmountInput`, `EditorAmountFieldWidth` = 144 dp),
+  `UnitField` (белое окно, `textStyle = ScText.itemSubtitle`, высота `EditorFieldHeight` = 56 dp,
+  по тапу — диалог-кнопки выбора единицы), крестик `RemoveButton`; внизу — `ScPressSurface`
+  «Добавить ингредиент» больше нет — теперь **FAB `AddIngredientFab`** (круглая, `ScFabContainer`,
+  `Icons.Filled.Add`) над `SaveFab` (галочка): `Column` в `Scaffold.floatingActionButton`
+  с `navigationBarsPadding()` (как «Сброс» на «Рецепте»).
+- Описание — `ScCard` + `BasicTextField(value: TextFieldValue)` (не `OutlinedTextField`: нужен
+  `onTextLayout` → `TextLayoutResult` для прямоугольника курсора); `decorationBox` — белое окно
+  `ScInputBackground` + `InputFieldRadius` + `FieldInnerPaddingH/V`; плейсхолдер, пока пусто.
+- **Курсор**: `Modifier.scBringCursorIntoView(layout, selection, bottomInset)` (`components/ScAutoScroll.kt`) —
+  считает `layout.getCursorRect(offset)`, расширяет на `ScCursorGap` и `imeBottom`, отдаёт в
+  `BringIntoViewRequester`. Своей арифметики прокрутки больше **нет** (была, но спорила с Compose).
+- **Клавиатура**: `Scaffold.contentWindowInsets = WindowInsets.ime`; `rememberImeVisible()`
+  (Compose-состояние `WindowInsets.isImeVisible` — не ViewCompat-листener!); `rememberImeBottomPx()`;
+  `ImplicitBlurOnImeHide(imeVisible) { focusManager.clearFocus() }` — когда клавиатура ушла,
+  фокус снимается, и экран свободно листается вверх вручную.
+- **«Сохранить»** — всегда активна: если `draft.canSave` → `ScEditorDialog` «Сохранить рецепт?»
+  → `draft.toRecipe()?.let(onSave)`; иначе `ScEditorDialog` «Не все поля заполнены».
+- «Отмена» — стрелка назад в шапке; при непустой форме — диалог «Отменить изменения?».
+- Сохранение ([App.kt](App.kt)): `recipesRepository.add(recipe)` → `backStack.removeLastOrNull()` → база.
+- Список — один `Column(verticalScroll)`, блоки на градиенте, `Spacer(FabScrollGap)` внизу под FAB.
+- Токены `Editor*` в `ScDimens` (бар, высоты, зазоры и т.д.).
+
+### Текст полей — без проверки орфографии, `ScKeyboardOptions` (`ScElevation.kt`)
+- `val ScKeyboardOptions = KeyboardOptions(autoCorrectEnabled = false)` — **на каждом поле ввода**
+  (база/поиск, AmountDialog, а также все поля редактора: `copy(keyboardType = KeyboardType.Decimal)` у граммовки).
+- В Compose **нет API** для системного spell-check (проверено по исходникам `ui`/`foundation`/`material3`),
+  поэтому подчёркивание отключается только в системе: Настройки → Список клавиатур → Проверка орфографии.
 
 ### «База рецептов» — «+» в шапке
 - В `ScTopAppBar` базы: `actions = { Spacer(width(TopBarActionGap)); ScTopBarAction(Icons.Filled.Add, "Новый рецепт", onAddRecipeClick) }` —
@@ -449,8 +484,8 @@ bodyMedium/labelLarge→ItemSubtitle, labelMedium/labelSmall→Caption) — чт
 
 ## Состояние git (на момент паузы)
 
-- **Последний коммит:** `1567f8e` «Rename Sk to Sc, new launcher icon, recipe editor screen with entry points, drawer rows without subtitles» — 85 файлов, +1388/−812, **запушен** (`main` == `origin/main`).
-- Предыдущие: `d044c2f`, `07a2f93` (контекст), `baf3490`, `4e47058`, `802bcf8`.
+- **Последний коммит:** `d0972e9` «Recipe editor: full form, draft model, save FAB, cursor-following description field» — 12 файлов, +936/−19, **запушен**.
+- Предыдущие: `1b199a6` (контекст), `1567f8e` (Sc-rename), `d044c2f`, `07a2f93`, `baf3490`.
 - **Sk → Sc отработан полностью**: пакет `com.sk.app` → `com.sc.app`, файлы `SkDimens/SkElevation/SkPress/SkDrawer/SkListItem/SkTopAppBar` → `Sc*`, `SkBaseAssetTest` → `ScBaseAssetTest`. В новых файлах — только `Sc`.
 - **Новая иконка лаунчера**: `res/mipmap-*/scicon*.webp` (+ `scicon_foreground.webp`, `mipmap-anydpi-v26/scicon.xml`/`scicon_round.xml`), старые `ic_launcher*` удалены; в манифесте `@mipmap/scicon` / `@mipmap/scicon_round`. `app/src/main/scicon-playstore.png` — исходник для Play.
 - **Имя проекта**: `settings.gradle.kts` `rootProject.name = "sc"` и `.idea/.name` = `sc` (было `SCtest`); модуль в IDE — `sc.app`.
