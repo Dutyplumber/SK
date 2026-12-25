@@ -6,12 +6,12 @@ import androidx.compose.ui.text.font.FontWeight
 import com.sk.app.R
 
 /**
- * Nunito bundled into the app (`res/font/nunito_*.ttf`), so the typeface is
- * available offline, on first frame, and without Google Play Services.
+ * Onest bundled into the app (`res/font/onest_*.ttf`), so the typeface is
+ * available offline, on first frame, and without any system font involved.
  */
-val NunitoFamily = FontFamily(
-    Font(R.font.nunito_light, FontWeight.Light),
-    Font(R.font.nunito_regular, FontWeight.Normal),
-    Font(R.font.nunito_semibold, FontWeight.SemiBold),
-    Font(R.font.nunito_bold, FontWeight.Bold)
+val OnestFamily = FontFamily(
+    Font(R.font.onest_regular, FontWeight.Normal),
+    Font(R.font.onest_medium, FontWeight.Medium),
+    Font(R.font.onest_semibold, FontWeight.SemiBold),
+    Font(R.font.onest_bold, FontWeight.Bold),
 )

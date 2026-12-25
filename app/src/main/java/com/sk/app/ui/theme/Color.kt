@@ -2,72 +2,67 @@ package com.sk.app.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Brand: airy milk. Light scheme is still a narrow tonal band, but the text and
-// outline roles are pulled darker so controls and copy stay readable on the
-// animated backdrop (previously everything sat within ~10% of the surface).
+// Brand: pure greyscale. No hue anywhere — every colour is R == G == B.
+//
+// The screen is a vertical gradient: near-white at the top, grey at the bottom.
+// UI elements sit *on* that gradient as raised surfaces, so the theme's
+// `surface` roles are the "raised" tone and `background` is the gradient's
+// midpoint.
+//
+// `error` is the one exception — an error has to read as an error, so it stays
+// a muted red.
 
-// Light scheme
-val md_theme_light_primary = Color(0xFF8D7A70)
+// Light scheme -----------------------------------------------------------------
+
+val md_theme_light_primary = Color(0xFF6E6E6E)
 val md_theme_light_onPrimary = Color(0xFFFFFFFF)
-val md_theme_light_primaryContainer = Color(0xFFEFE2D9)
-val md_theme_light_onPrimaryContainer = Color(0xFF40332C)
-val md_theme_light_secondary = Color(0xFF877870)
+val md_theme_light_primaryContainer = Color(0xFFE0E0E0)
+val md_theme_light_onPrimaryContainer = Color(0xFF333333)
+val md_theme_light_secondary = Color(0xFF7A7A7A)
 val md_theme_light_onSecondary = Color(0xFFFFFFFF)
-val md_theme_light_secondaryContainer = Color(0xFFEDE2DB)
-val md_theme_light_onSecondaryContainer = Color(0xFF3B322C)
-val md_theme_light_tertiary = Color(0xFF8A7C69)
+val md_theme_light_secondaryContainer = Color(0xFFE6E6E6)
+val md_theme_light_onSecondaryContainer = Color(0xFF3A3A3A)
+val md_theme_light_tertiary = Color(0xFF868686)
 val md_theme_light_onTertiary = Color(0xFFFFFFFF)
-val md_theme_light_tertiaryContainer = Color(0xFFF2E9DB)
-val md_theme_light_onTertiaryContainer = Color(0xFF3E3527)
+val md_theme_light_tertiaryContainer = Color(0xFFECECEC)
+val md_theme_light_onTertiaryContainer = Color(0xFF404040)
 val md_theme_light_error = Color(0xFFB4675F)
 val md_theme_light_onError = Color(0xFFFFFFFF)
 val md_theme_light_errorContainer = Color(0xFFF8E4E2)
 val md_theme_light_onErrorContainer = Color(0xFF5A3632)
-val md_theme_light_background = Color(0xFFFBF8F5)
-val md_theme_light_onBackground = Color(0xFF403A35)
-val md_theme_light_surface = Color(0xFFFBF8F5)
-val md_theme_light_onSurface = Color(0xFF403A35)
-val md_theme_light_surfaceVariant = Color(0xFFF1EBE5)
-val md_theme_light_onSurfaceVariant = Color(0xFF5F5751)
-val md_theme_light_outline = Color(0xFF9C9089)
-val md_theme_light_outlineVariant = Color(0xFFDED5CE)
-val md_theme_light_scrim = Color(0xFF6E625A)
-val md_theme_light_inverseSurface = Color(0xFF4A423C)
-val md_theme_light_inverseOnSurface = Color(0xFFFDF7F2)
-val md_theme_light_inversePrimary = Color(0xFFDCCFC7)
-val md_theme_light_surfaceTint = Color(0xFF8D7A70)
-val md_theme_light_surfaceBright = Color(0xFFFDFBF9)
-val md_theme_light_surfaceDim = Color(0xFFF0E9E3)
+// surface is only a hair lighter than the page: cards sit on the gradient and
+// separate from it through the shadow alone.
+val md_theme_light_background = Color(0xFFDCDCDC)
+val md_theme_light_onBackground = Color(0xFF1F1F1F)
+val md_theme_light_surface = Color(0xFFE4E4E4)
+val md_theme_light_onSurface = Color(0xFF1F1F1F)
+val md_theme_light_surfaceVariant = Color(0xFFE0E0E0)
+val md_theme_light_onSurfaceVariant = Color(0xFF5A5A5A)
+val md_theme_light_outline = Color(0xFF8E8E8E)
+val md_theme_light_outlineVariant = Color(0xFFCFCFCF)
+val md_theme_light_scrim = Color(0xFF1F1F1F)
+val md_theme_light_inverseSurface = Color(0xFF2E2E2E)
+val md_theme_light_inverseOnSurface = Color(0xFFF2F2F2)
+val md_theme_light_inversePrimary = Color(0xFFC8C8C8)
+val md_theme_light_surfaceTint = Color(0xFF1F1F1F)
+val md_theme_light_surfaceBright = Color(0xFFF7F7F7)
+val md_theme_light_surfaceDim = Color(0xFFE2E2E2)
 
-// Dark scheme
-val md_theme_dark_primary = Color(0xFFC9BCB4)
-val md_theme_dark_onPrimary = Color(0xFF4A423C)
-val md_theme_dark_primaryContainer = Color(0xFF3E3833)
-val md_theme_dark_onPrimaryContainer = Color(0xFFE3D6CE)
-val md_theme_dark_secondary = Color(0xFFC3B8B2)
-val md_theme_dark_onSecondary = Color(0xFF453F3B)
-val md_theme_dark_secondaryContainer = Color(0xFF39332F)
-val md_theme_dark_onSecondaryContainer = Color(0xFFDDD2CC)
-val md_theme_dark_tertiary = Color(0xFFC6BAAD)
-val md_theme_dark_onTertiary = Color(0xFF454038)
-val md_theme_dark_tertiaryContainer = Color(0xFF3A342C)
-val md_theme_dark_onTertiaryContainer = Color(0xFFDED3C5)
-val md_theme_dark_error = Color(0xFFD9A19C)
-val md_theme_dark_onError = Color(0xFF4E403C)
-val md_theme_dark_errorContainer = Color(0xFF423433)
-val md_theme_dark_onErrorContainer = Color(0xFFEBCECB)
-val md_theme_dark_background = Color(0xFF2A2622)
-val md_theme_dark_onBackground = Color(0xFFD6CEC8)
-val md_theme_dark_surface = Color(0xFF2A2622)
-val md_theme_dark_onSurface = Color(0xFFD6CEC8)
-val md_theme_dark_surfaceVariant = Color(0xFF332F2B)
-val md_theme_dark_onSurfaceVariant = Color(0xFFB5ADA6)
-val md_theme_dark_outline = Color(0xFF5E5751)
-val md_theme_dark_outlineVariant = Color(0xFF3B3631)
-val md_theme_dark_scrim = Color(0xFF000000)
-val md_theme_dark_inverseSurface = Color(0xFFD6CEC8)
-val md_theme_dark_inverseOnSurface = Color(0xFF2A2622)
-val md_theme_dark_inversePrimary = Color(0xFFB5A69E)
-val md_theme_dark_surfaceTint = Color(0xFFC9BCB4)
-val md_theme_dark_surfaceBright = Color(0xFF363230)
-val md_theme_dark_surfaceDim = Color(0xFF2A2622)
+// Backdrop gradient stops — the only non-role colours in the app.
+
+/** Top of the light gradient: almost white. */
+val SkGradientTopLight = Color(0xFFFAFAFA)
+
+/** Bottom of the light gradient: a clear mid-grey. */
+val SkGradientBottomLight = Color(0xFFB6B6B6)
+
+/** Input field fill — near-white, distinctly lighter than the grey card. */
+val SkInputBackground = Color(0xFFFDFDFD)
+
+/**
+ * Accent tint: terracotta-milk, the only warm colour in the app. Used both for
+ * the ripple of a pressed element and as the container of a selected chip or
+ * option button.
+ */
+val SkPressedPeach = Color(0xFFE7C3AF)
+

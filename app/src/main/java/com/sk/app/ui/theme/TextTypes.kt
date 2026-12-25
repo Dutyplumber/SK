@@ -10,37 +10,48 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
 /**
- * The four text roles used across the app.
+ * Five text roles, in descending order of size: Название → Название экрана →
+ * Название предмета → Подпись предмета → Служебный мелкий.
  *
  * Sizes are the *base* values, in sp. Every role also carries a line-height
  * ratio so a role scales as a single unit.
  */
 enum class TextRole(
     val baseSize: Float,
-    val lineHeightRatio: Float
+    val lineHeightRatio: Float,
+    val weight: FontWeight,
 ) {
-    /** Screen title, e.g. the text in the top app bar. */
-    ScreenTitle(baseSize = 33f, lineHeightRatio = 1.27f),
+    /** Название — the biggest caption on a screen, e.g. the section heading. */
+    Heading(baseSize = 30f, lineHeightRatio = 1.35f, weight = FontWeight.SemiBold),
 
-    /** Section heading inside a screen. */
-    Heading(baseSize = 24f, lineHeightRatio = 1.35f),
+    /** Название экрана — the text in the top app bar. */
+    ScreenTitle(baseSize = 24f, lineHeightRatio = 1.27f, weight = FontWeight.Bold),
 
-    /** Regular reading text. */
-    Body(baseSize = 21f, lineHeightRatio = 1.43f),
+    /** Название предмета — a row title, e.g. a recipe name. */
+    ItemTitle(baseSize = 21f, lineHeightRatio = 1.43f, weight = FontWeight.Bold),
 
-    /** Small secondary text: captions, hints, counters. */
-    Caption(baseSize = 18f, lineHeightRatio = 1.33f)
+    /** Подпись предмета — the secondary line under an item title. */
+    ItemSubtitle(baseSize = 18f, lineHeightRatio = 1.33f, weight = FontWeight.SemiBold),
+
+    /** Служебный мелкий — captions, hints, counters. */
+    Caption(baseSize = 14f, lineHeightRatio = 1.4f, weight = FontWeight.SemiBold),
 }
 
 /**
- * Steps offered by the three-position text size control. 1.0 is the default;
- * the app can persist the selected step's ordinal.
+ * Steps offered by the three-position text size control: −15 %, 0, +15 %.
+ * [label] is what the option buttons show.
  */
-enum class TextScaleStep(val multiplier: Float) {
-    Small(0.9f),
-    Default(1.0f),
-    Large(1.2f)
+enum class TextScaleStep(val multiplier: Float, val label: String) {
+    Small(0.85f, "−15"),
+    Default(1.0f, "Норм"),
+    Large(1.15f, "+15")
 }
+
+/**
+ * Rounds a scaled role size to a whole sp, so the app never shows fractional
+ * text sizes (e.g. 30 * 1.15 = 34.5 -> 34).
+ */
+private fun Float.roundedSp(): Float = kotlin.math.round(this)
 
 /**
  * Resolves a [TextRole] + scale multiplier into a concrete [TextStyle].
@@ -48,49 +59,51 @@ enum class TextScaleStep(val multiplier: Float) {
  */
 @Immutable
 data class AppTextStyles(
-    private val multiplier: Float = 1.0f
+    private val multiplier: Float = 1.0f,
 ) {
     fun style(role: TextRole): TextStyle {
-        val size = role.baseSize * multiplier
+        // Whole sp only: a fractional size would show up in the demo caption and
+        // looks sloppy next to the clean sp scale.
+        val size = (role.baseSize * multiplier).roundedSp()
         return TextStyle(
-            fontFamily = NunitoFamily,
-            // Every role is semi-bold: the milky palette is low-contrast, and
-            // weight is what gives the type its presence here.
-            fontWeight = FontWeight.SemiBold,
+            fontFamily = OnestFamily,
+            // Each role carries its own weight.
+            fontWeight = role.weight,
             fontSize = size.sp,
-            lineHeight = (size * role.lineHeightRatio).sp
+            lineHeight = (size * role.lineHeightRatio).roundedSp().sp,
         )
     }
 
-    val screenTitle: TextStyle get() = style(TextRole.ScreenTitle)
     val heading: TextStyle get() = style(TextRole.Heading)
-    val body: TextStyle get() = style(TextRole.Body)
+    val screenTitle: TextStyle get() = style(TextRole.ScreenTitle)
+    val itemTitle: TextStyle get() = style(TextRole.ItemTitle)
+    val itemSubtitle: TextStyle get() = style(TextRole.ItemSubtitle)
     val caption: TextStyle get() = style(TextRole.Caption)
 }
 
 /** Ambient text styles, provided by [SkTheme]. */
 val LocalAppTextStyles = compositionLocalOf { AppTextStyles() }
 
-/**
- * Shorthand for `LocalAppTextStyles.current`: call sites read `SkText.body`
- * instead of reaching into `MaterialTheme.typography`.
- */
+/** Shorthand for `LocalAppTextStyles.current`. */
 object SkText {
-    val screenTitle: TextStyle
-        @Composable @ReadOnlyComposable get() = LocalAppTextStyles.current.screenTitle
-
     val heading: TextStyle
         @Composable @ReadOnlyComposable get() = LocalAppTextStyles.current.heading
 
-    val body: TextStyle
-        @Composable @ReadOnlyComposable get() = LocalAppTextStyles.current.body
+    val screenTitle: TextStyle
+        @Composable @ReadOnlyComposable get() = LocalAppTextStyles.current.screenTitle
+
+    val itemTitle: TextStyle
+        @Composable @ReadOnlyComposable get() = LocalAppTextStyles.current.itemTitle
+
+    val itemSubtitle: TextStyle
+        @Composable @ReadOnlyComposable get() = LocalAppTextStyles.current.itemSubtitle
 
     val caption: TextStyle
         @Composable @ReadOnlyComposable get() = LocalAppTextStyles.current.caption
 }
 
 /**
- * Applies the four roles on top of the Material 3 type scale, so built-in
+ * Applies the roles on top of the Material 3 type scale, so built-in
  * components (buttons, text fields, top app bar) follow the same multiplier.
  */
 @Composable
@@ -100,23 +113,33 @@ internal fun scaledTypography(step: TextScaleStep): androidx.compose.material3.T
         headlineSmall = AppTypography.headlineSmall.copy(
             fontFamily = styles.screenTitle.fontFamily,
             fontSize = styles.screenTitle.fontSize,
-            lineHeight = styles.screenTitle.lineHeight
+            lineHeight = styles.screenTitle.lineHeight,
         ),
         titleMedium = AppTypography.titleMedium.copy(
             fontFamily = styles.heading.fontFamily,
             fontSize = styles.heading.fontSize,
-            lineHeight = styles.heading.lineHeight
+            lineHeight = styles.heading.lineHeight,
         ),
         bodyMedium = AppTypography.bodyMedium.copy(
-            fontFamily = styles.body.fontFamily,
-            fontSize = styles.body.fontSize,
-            lineHeight = styles.body.lineHeight
+            fontFamily = styles.itemSubtitle.fontFamily,
+            fontSize = styles.itemSubtitle.fontSize,
+            lineHeight = styles.itemSubtitle.lineHeight,
+        ),
+        labelLarge = AppTypography.labelLarge.copy(
+            fontFamily = styles.itemSubtitle.fontFamily,
+            fontSize = styles.itemSubtitle.fontSize,
+            lineHeight = styles.itemSubtitle.lineHeight,
+        ),
+        labelMedium = AppTypography.labelMedium.copy(
+            fontFamily = styles.caption.fontFamily,
+            fontSize = styles.caption.fontSize,
+            lineHeight = styles.caption.lineHeight,
         ),
         labelSmall = AppTypography.labelSmall.copy(
             fontFamily = styles.caption.fontFamily,
             fontSize = styles.caption.fontSize,
-            lineHeight = styles.caption.lineHeight
-        )
+            lineHeight = styles.caption.lineHeight,
+        ),
     )
 }
 
@@ -125,6 +148,6 @@ internal fun scaledTypography(step: TextScaleStep): androidx.compose.material3.T
 internal fun ProvideTextStyles(step: TextScaleStep, content: @Composable () -> Unit) {
     CompositionLocalProvider(
         LocalAppTextStyles provides AppTextStyles(step.multiplier),
-        content = content
+        content = content,
     )
 }
