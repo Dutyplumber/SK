@@ -1,0 +1,195 @@
+package com.sk.app
+
+import com.sk.app.data.RecipeCsv
+import com.sk.app.ui.model.Ingredient
+import com.sk.app.ui.model.Recipe
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+
+/**
+ * The CSV codec is the contract between the app and the user's own file, so it
+ * is covered on the JVM: a round-trip, the RFC 4180 quoting rules, the merge of
+ * ingredient rows back into one recipe, and the user-facing error messages.
+ */
+class RecipeCsvTest {
+
+    private val blini = Recipe(
+        id = "Блины",
+        title = "Блины",
+        category = "Завтраки",
+        ingredients = listOf(
+            Ingredient("Молоко", 500.0, "мл"),
+            Ingredient("Мука", 250.0, "г"),
+            Ingredient("Яйцо", 2.0, "шт"),
+        ),
+        description = "Смешать и жарить.",
+    )
+
+    @Test
+    fun header_has_all_columns_in_order() {
+        assertEquals(
+            "Название рецепта,Категория,Ингредиент,Граммовка,Единица измерения,Описание рецепта",
+            RecipeCsv.Header,
+        )
+    }
+
+    @Test
+    fun export_file_name_is_stable() {
+        // The export remembers the document it wrote into and overwrites that
+        // same file, so the suggested name must not carry a date or a counter.
+        assertEquals("sk_base.csv", RecipeCsv.EXPORT_FILE_NAME)
+    }
+
+    @Test
+    fun encode_starts_with_bom_and_uses_crlf() {
+        val csv = RecipeCsv.encode(listOf(blini))
+
+        assertTrue(csv.startsWith("\uFEFF"))
+        assertTrue(csv.contains("\r\n"))
+        // Three ingredients → three data rows plus the header.
+        assertEquals(4, csv.trim().split("\r\n").size)
+    }
+
+    @Test
+    fun encode_writes_whole_numbers_without_decimal_point() {
+        val csv = RecipeCsv.encode(listOf(blini))
+
+        assertTrue(csv.contains(",500,мл,"))
+        assertTrue(csv.contains(",2,шт,"))
+        assertTrue(!csv.contains("500.0"))
+    }
+
+    @Test
+    fun encode_quotes_fields_with_comma_quote_and_newline() {
+        val tricky = blini.copy(
+            description = "Смешать, \"взбить\" и\nпожарить",
+            ingredients = listOf(Ingredient("Соль", 1.0, "г")),
+        )
+        val csv = RecipeCsv.encode(listOf(tricky))
+
+        assertTrue(csv.contains("\"Смешать, \"\"взбить\"\" и\nпожарить\""))
+    }
+
+    @Test
+    fun round_trip_keeps_recipes_intact() {
+        val recipes = listOf(
+            blini,
+            Recipe(
+                id = "Борщ",
+                title = "Борщ",
+                category = "Первое",
+                ingredients = listOf(
+                    Ingredient("Свёкла", 2.0, "шт"),
+                    Ingredient("Вода", 1.5, "л"),
+                ),
+                description = "Варить два часа.",
+            ),
+        )
+
+        assertEquals(recipes, RecipeCsv.decode(RecipeCsv.encode(recipes)))
+    }
+
+    @Test
+    fun encode_writes_recipe_fields_only_on_the_first_ingredient_row() {
+        val csv = RecipeCsv.encode(listOf(blini))
+        val rows = csv.removePrefix("\uFEFF").split("\r\n").filter { it.isNotBlank() }
+
+        // Header + three ingredients.
+        assertEquals(4, rows.size)
+        // First row carries title, category and description.
+        assertTrue(rows[1].startsWith("Блины,Завтраки,Молоко,500,мл"))
+        // The rest carry the ingredient columns only — no repeats.
+        assertEquals(",,Мука,250,г,", rows[2])
+        assertEquals(",,Яйцо,2,шт,", rows[3])
+    }
+
+    @Test
+    fun encode_does_not_repeat_the_description() {
+        val csv = RecipeCsv.encode(listOf(blini))
+
+        assertEquals(1, csv.split("Смешать и жарить.").size - 1)
+    }
+
+    @Test
+    fun decode_merges_ingredient_rows_into_one_recipe() {
+        val csv = "\uFEFF" + RecipeCsv.Header + "\r\n" +
+            "Блины,Завтраки,Молоко,500,мл,Смешать и жарить.\r\n" +
+            "Блины,Завтраки,Мука,250,г,Смешать и жарить.\r\n"
+
+        val recipes = RecipeCsv.decode(csv)
+
+        assertEquals(1, recipes.size)
+        assertEquals("Блины", recipes.single().title)
+        assertEquals(2, recipes.single().ingredients.size)
+        assertEquals("Мука", recipes.single().ingredients[1].name)
+    }
+
+    @Test
+    fun decode_inherits_recipe_fields_from_the_row_above() {
+        val csv = RecipeCsv.Header + "\r\n" +
+            "Блины,Завтраки,Молоко,500,мл,Смешать и жарить.\r\n" +
+            ",,Мука,250,г,\r\n" +
+            ",,Яйцо,2,шт,\r\n"
+
+        val recipes = RecipeCsv.decode(csv)
+        val recipe = recipes.single()
+
+        assertEquals("Блины", recipe.title)
+        assertEquals("Завтраки", recipe.category)
+        assertEquals("Смешать и жарить.", recipe.description)
+        assertEquals(3, recipe.ingredients.size)
+    }
+
+    @Test
+    fun decode_accepts_comma_as_decimal_separator() {
+        // A comma is a field separator in CSV, so a decimal comma has to be
+        // quoted: "1,5".
+        val csv = RecipeCsv.Header + "\r\n" + "Блины,Завтраки,Молоко,\"1,5\",л,Описание\r\n"
+
+        assertEquals(1.5, RecipeCsv.decode(csv).single().ingredients.single().amount, 0.0001)
+    }
+
+    @Test
+    fun decode_rejects_empty_file() {
+        assertFormatError("") { RecipeCsv.decode(it) }
+    }
+
+    @Test
+    fun decode_rejects_missing_columns() {
+        assertFormatError("Название рецепта,Категория\r\nБлины,Завтраки\r\n") {
+            RecipeCsv.decode(it)
+        }
+    }
+
+    @Test
+    fun decode_rejects_unknown_category() {
+        val csv = RecipeCsv.Header + "\r\n" + "Блины,Ужин,Молоко,500,мл,Описание\r\n"
+
+        assertFormatError(csv) { RecipeCsv.decode(it) }
+    }
+
+    @Test
+    fun decode_rejects_unknown_unit() {
+        val csv = RecipeCsv.Header + "\r\n" + "Блины,Завтраки,Молоко,500,чашка,Описание\r\n"
+
+        assertFormatError(csv) { RecipeCsv.decode(it) }
+    }
+
+    @Test
+    fun decode_rejects_non_numeric_amount() {
+        val csv = RecipeCsv.Header + "\r\n" + "Блины,Завтраки,Молоко,полтора,л,Описание\r\n"
+
+        assertFormatError(csv) { RecipeCsv.decode(it) }
+    }
+
+    private fun assertFormatError(csv: String, block: (String) -> Unit) {
+        try {
+            block(csv)
+            fail("Ожидалась ошибка формата")
+        } catch (expected: RecipeCsv.FormatException) {
+            assertTrue(expected.message!!.isNotBlank())
+        }
+    }
+}

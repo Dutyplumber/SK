@@ -1,8 +1,10 @@
 package com.sk.app.ui.components
 
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -22,21 +24,55 @@ import com.sk.app.ui.theme.SkText
  * Shared header used by every screen: raised, rounded at the bottom, with the
  * navigation (hamburger) icon when a drawer is present.
  *
- * Keeping this in one place means every screen automatically gets the same
- * header appearance and the same drawer affordance.
+ * [onBackClick] turns the left button into a back arrow instead of a hamburger:
+ * a screen pushed on top of another one (a recipe) goes back, not to the menu.
+ *
+ * [note] is an extra word in brackets right after the title — the recipe screen
+ * puts «(пересчитан)» there. The note sits on the title's baseline, so it reads
+ * as a continuation of the same line; the title keeps its [SkText.screenTitle]
+ * size whatever the note says.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SkTopAppBar(
     title: String,
     onMenuClick: (() -> Unit)? = null,
+    onBackClick: (() -> Unit)? = null,
+    note: String? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     TopAppBar(
-        title = { Text(title, style = SkText.screenTitle) },
+        title = {
+            // Baseline alignment: a smaller note hangs on the same line as the
+            // title instead of sinking to its bottom edge.
+            Row {
+                Text(
+                    text = title,
+                    style = SkText.screenTitle,
+                    modifier = Modifier.alignByBaseline(),
+                )
+                if (note != null) {
+                    Text(
+                        text = " ($note)",
+                        // The ingredient role: the note is a label next to
+                        // the name, not fine print.
+                        style = SkText.itemTitle,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.alignByBaseline(),
+                    )
+                }
+            }
+        },
         navigationIcon = {
-            if (onMenuClick != null) {
-                IconButton(onClick = onMenuClick) {
+            when {
+                onBackClick != null -> IconButton(onClick = onBackClick) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Назад",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+                onMenuClick != null -> IconButton(onClick = onMenuClick) {
                     Icon(
                         imageVector = Icons.Filled.Menu,
                         contentDescription = "Меню",

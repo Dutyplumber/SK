@@ -34,7 +34,7 @@ val md_theme_light_onErrorContainer = Color(0xFF5A3632)
 // separate from it through the shadow alone.
 val md_theme_light_background = Color(0xFFDCDCDC)
 val md_theme_light_onBackground = Color(0xFF1F1F1F)
-val md_theme_light_surface = Color(0xFFE4E4E4)
+val md_theme_light_surface = Color(0xFFE9E9E9)
 val md_theme_light_onSurface = Color(0xFF1F1F1F)
 val md_theme_light_surfaceVariant = Color(0xFFE0E0E0)
 val md_theme_light_onSurfaceVariant = Color(0xFF5A5A5A)
@@ -51,13 +51,13 @@ val md_theme_light_surfaceDim = Color(0xFFE2E2E2)
 // Backdrop gradient stops — the only non-role colours in the app.
 
 /** Top of the light gradient: almost white. */
-val SkGradientTopLight = Color(0xFFFAFAFA)
+val SkGradientTopLight = Color(0xFFEDEDED)
 
 /** Bottom of the light gradient: a clear mid-grey. */
-val SkGradientBottomLight = Color(0xFFB6B6B6)
+val SkGradientBottomLight = Color(0xFFA3A3A3)
 
 /** Input field fill — near-white, distinctly lighter than the grey card. */
-val SkInputBackground = Color(0xFFFDFDFD)
+val SkInputBackground = Color(0xFFFFFFFF)
 
 /**
  * Press / selection tint: pure white. Used both for the ripple of a pressed
@@ -67,4 +67,13 @@ val SkInputBackground = Color(0xFFFDFDFD)
  * The name is historical — the tint used to be a warm terracotta.
  */
 val SkPressedPeach = Color(0xFFFFFFFF)
+
+/**
+ * Floating «Сброс» button on the recipe screen.
+ *
+ * A muted brick — the one deliberate spot of colour in an otherwise grey app.
+ * It is a destructive action that floats above the page, so it has to be
+ * findable at a glance; a grey circle would disappear among the cards.
+ */
+val SkFabContainer = Color(0xFFB57A63)
 

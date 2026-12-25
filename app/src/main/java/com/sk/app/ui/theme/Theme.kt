@@ -51,10 +51,10 @@ private val LightColorScheme = lightColorScheme(
  *
  * [textScale] multiplies the app text roles — see [TextRole].
  *
- * Ripples are switched off app-wide. A press is shown by pressing the surface
- * down instead: the elevation drops and the fill turns white — see [SkCard].
- * [SkRipple] (transparent colour) and [SkRippleTheme] are both needed, because
- * a ripple falls back to the content colour when its own colour is unspecified.
+ * There is no ripple anywhere: a press is shown by pressing the surface down
+ * instead — the elevation drops and the fill turns white, see [SkCard].
+ * [SkRipple] is `null`, which is how material3 disables the ripple for
+ * everything below the theme.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

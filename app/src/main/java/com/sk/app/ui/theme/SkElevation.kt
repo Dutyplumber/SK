@@ -6,14 +6,10 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.RippleConfiguration
 import androidx.compose.material3.RippleThemeConfiguration
-import androidx.compose.material3.SelectableChipColors
-import androidx.compose.material3.SelectableChipElevation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -21,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -28,8 +25,29 @@ import androidx.compose.ui.unit.dp
  * One elevation scale for the whole screen. Every raised element reads the
  * same numbers so the page never looks like it came from two designs.
  */
-val SkElevationRaised: Dp = 8.dp
-val SkElevationPressed: Dp = 3.dp
+val SkElevationRaised: Dp = 16.dp
+val SkElevationPressed: Dp = 6.dp
+
+/**
+ * The app's shadow: the platform elevation shadow, one call used by every
+ * raised surface so all of them cast the same.
+ *
+ * The colour is left to the system (it draws an elevation shadow in black
+ * anyway); the only knob is the elevation itself.
+ */
+fun Modifier.skShadow(elevation: Dp, shape: Shape): Modifier = shadow(
+    elevation = elevation,
+    shape = shape,
+    clip = false,
+)
+
+/**
+ * Shape of a chip (a filter in the category row) and of the buttons on «Опции»:
+ * a rounded rectangle whose radius is smaller than a card's — [SkDimens.ChipRadius].
+ * The corner has to look equally round on a small control and on a big card, so
+ * the radius follows the element's size rather than copying the cards' 12 dp.
+ */
+val ChipShape: Shape = RoundedCornerShape(SkDimens.ChipRadius)
 
 /**
  * Press feedback = no ripple at all. The app answers a touch by *pressing the
@@ -38,12 +56,11 @@ val SkElevationPressed: Dp = 3.dp
  *  - the elevation drops from [SkElevationRaised] to [SkElevationPressed];
  *  - a pressed surface turns bright white — see [SkPressedContainer].
  *
- * Why not a ripple: on these light grey cards a white ripple is a 10 % state
- * layer, i.e. almost invisible, and material3 1.5 gives no supported way to
- * raise that alpha. A white press fill reads clearly and needs no ripple.
+ * A ripple was tried (white, too) and removed: it draws *over* the label and,
+ * while held, washes the text out to grey. The fill already says "pressed".
  *
- * [SkRippleTheme] and [SkRipple] are paired in [SkTheme] so every built-in
- * component loses its ripple and gets the fill instead.
+ * [SkRipple] is the null configuration, which is the documented way to disable
+ * the ripple for everything below [SkTheme].
  */
 
 /**
@@ -54,19 +71,16 @@ val SkElevationPressed: Dp = 3.dp
 val SkPressedContainer: Color = SkPressedPeach
 
 /**
- * Composition-local override installed once by [SkTheme]: the ripple colour is
- * reported as transparent *and* its press layer is switched off, so nothing is
- * ever drawn on press anywhere in the app.
+ * Composition-local override installed once by [SkTheme]: `null` removes the
+ * ripple completely, so no built-in component paints one and no press state
+ * layer ever lands on top of a label.
  */
-@OptIn(ExperimentalMaterial3Api::class)
-val SkRipple: RippleConfiguration = RippleConfiguration(color = Color.Transparent)
+val SkRipple: RippleConfiguration? = null
 
 /**
- * Turns the ripple off for everything drawn inside [SkTheme] on material3 1.5:
- * the press indication is disabled outright, and the remaining colour/alpha
- * fallbacks are neutralised by the transparent [SkRipple].
+ * Focus indication stays opacity-based (the Material default); inset focus
+ * rings are not used anywhere in the app.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 val SkRippleTheme: RippleThemeConfiguration =
     RippleThemeConfiguration(RippleThemeConfiguration.Focus.Opacity)
 
@@ -94,10 +108,9 @@ fun SkCard(
 
     Box(
         modifier = modifier
-            .shadow(
+            .skShadow(
                 elevation = if (pressed) SkElevationPressed else SkElevationRaised,
                 shape = shape,
-                clip = false,
             )
             .clip(shape)
             .background(
@@ -118,32 +131,6 @@ fun SkCard(
             ),
     ) { content() }
 }
-
-/**
- * Chips use the same elevation as the recipe cards: `SkElevationRaised` in every
- * state. Selected vs unselected is told apart by the container tone — the
- * selected chip is filled with [SkPressedContainer], the same white a pressed
- * surface shows, so that one tone means "the user's current choice" everywhere.
- *
- * There is no ripple on chips either: a press is the elevation drop below.
- */
-@Composable
-fun chipElevation(selected: Boolean): SelectableChipElevation =
-    FilterChipDefaults.filterChipElevation(
-        elevation = SkElevationRaised,
-        pressedElevation = SkElevationPressed,
-        focusedElevation = SkElevationRaised,
-        hoveredElevation = SkElevationRaised,
-    )
-
-@Composable
-fun chipColors(): SelectableChipColors = FilterChipDefaults.filterChipColors(
-    containerColor = MaterialTheme.colorScheme.surface,
-    // Selected = the same white as a pressed surface.
-    selectedContainerColor = SkPressedContainer,
-    labelColor = MaterialTheme.colorScheme.onSurface,
-    selectedLabelColor = MaterialTheme.colorScheme.onSurface,
-)
 
 /**
  * Near-white, borderless text field — the app-wide input look. The container is

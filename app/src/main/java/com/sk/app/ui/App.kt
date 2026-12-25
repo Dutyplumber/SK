@@ -1,28 +1,48 @@
 package com.sk.app.ui
 
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.net.toUri
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import kotlinx.coroutines.launch
+import com.sk.app.data.RecipeCsv
+import com.sk.app.data.RecipeRepository
 import com.sk.app.ui.components.SkDrawerEntries
 import com.sk.app.ui.components.SkNavigationDrawer
 import com.sk.app.ui.components.rememberSkDrawerState
+import com.sk.app.ui.screens.DatabaseStatus
 import com.sk.app.ui.screens.OptionsDestination
 import com.sk.app.ui.screens.OptionsKey
 import com.sk.app.ui.screens.RecipeBaseDestination
 import com.sk.app.ui.screens.RecipeBaseKey
+import com.sk.app.ui.screens.RecipeDetailDestination
+import com.sk.app.ui.screens.RecipeDetailKey
 import com.sk.app.data.SettingsRepository
 import com.sk.app.ui.theme.SkBackground
 import com.sk.app.ui.theme.SkTheme
 import com.sk.app.ui.theme.TextScaleStep
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/** Wire (MIME) type of the recipe base file — CSV, shared with any file app. */
+private const val CSV_MIME = "text/csv"
 
 /**
  * App root: theme, gradient backdrop, drawer and the navigation graph.
@@ -46,6 +66,143 @@ fun App() {
 
     val textScale by settings.textScale.collectAsState(initial = TextScaleStep.Default)
     val scope = rememberCoroutineScope()
+
+    // The recipe base is a CSV file in the app's private folder; the repository
+    // creates it from the bundled asset on the very first run.
+    val recipesRepository = remember(context) { RecipeRepository(context.applicationContext) }
+    val recipes by recipesRepository.recipes.collectAsState()
+
+    LaunchedEffect(recipesRepository) { recipesRepository.load() }
+
+    // Last result of an export/import; «Опции» shows it as a pop-up message.
+    //
+    // Wrapped in a status with a fresh id so that the same message repeated
+    // (two exports in a row) is not swallowed by the effect's equality check.
+    var databaseStatus by remember { mutableStateOf<DatabaseStatus?>(null) }
+    var statusId by remember { mutableLongStateOf(0L) }
+    val report: (String) -> Unit = { message ->
+        statusId++
+        databaseStatus = DatabaseStatus(id = statusId, message = message)
+    }
+
+    // When the base was last written out; drives the line under the buttons.
+    val lastExportAt by settings.lastExportAt.collectAsState(initial = 0L)
+
+    // The file the user last exported into. Remembered (with a persistable URI
+    // grant taken below) so «Выгрузить базу» overwrites that same file silently
+    // instead of asking for a place again.
+    val exportUri by settings.exportUri.collectAsState(initial = null)
+
+    // Writes the base into a document the system picker returned.
+    suspend fun writeBaseTo(uri: Uri) {
+        val csv = recipesRepository.export()
+        context.contentResolver.openOutputStream(uri)?.use { stream ->
+            stream.write(csv.toByteArray(Charsets.UTF_8))
+        } ?: error("нет доступа к файлу")
+    }
+
+    // Export: the system picker (Files, Drive, …) gives us a Uri to write into,
+    // so the user chooses where the base goes. The suggested name is
+    // `sk_base.csv`; the picked document is remembered for next time.
+    val exportLauncher = rememberLauncherForActivityResult(
+        PersistableCreateDocument(),
+    ) { uri ->
+        if (uri == null) {
+            report("Выгрузка отменена")
+            return@rememberLauncherForActivityResult
+        }
+        scope.launch {
+            val result = runCatching {
+                writeBaseTo(uri)
+                // Persist the grant: without it the write permission is gone
+                // after a reboot and the picker would have to be shown again.
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                        Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+                )
+            }
+            report(
+                result.fold(
+                    onSuccess = {
+                        settings.setExportUri(uri.toString())
+                        settings.setLastExportAt(System.currentTimeMillis())
+                        "База выгружена"
+                    },
+                    onFailure = { "Не удалось выгрузить: ${it.message}" },
+                ),
+            )
+        }
+    }
+
+    // «Выгрузить базу»: silently overwrite the remembered file, or ask for one
+    // on the very first export.
+    val exportDatabase: () -> Unit = {
+        val saved = exportUri?.toUri()
+        if (saved == null) {
+            exportLauncher.launch(RecipeCsv.EXPORT_FILE_NAME)
+        } else {
+            scope.launch {
+                val result = runCatching { writeBaseTo(saved) }
+                report(
+                    result.fold(
+                        onSuccess = {
+                            settings.setLastExportAt(System.currentTimeMillis())
+                            "База выгружена"
+                        },
+                        onFailure = {
+                            // The file is gone (deleted, moved, permission
+                            // revoked) — forget it and let the user pick again.
+                            settings.setExportUri(null)
+                            "Файл недоступен — выберите его заново"
+                        },
+                    ),
+                )
+            }
+        }
+    }
+
+    // Import: the picker returns any document the user picks; we read it as
+    // UTF-8 text and merge it into the base.
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) {
+            report("Загрузка отменена")
+            return@rememberLauncherForActivityResult
+        }
+        scope.launch {
+            val text = runCatching {
+                context.contentResolver.openInputStream(uri)?.use { stream ->
+                    stream.readBytes().toString(Charsets.UTF_8)
+                } ?: error("файл недоступен")
+            }
+            report(
+                text.fold(
+                    onSuccess = { csv ->
+                        recipesRepository.import(csv).fold(
+                            onSuccess = { result ->
+                                // Import merges: recipes not mentioned in the file
+                                // stay in the base, so the message says what the
+                                // file actually contributed.
+                                when {
+                                    result.added == 0 && result.changed == 0 ->
+                                        "База не изменилась: ${result.unchanged} рецептов"
+                                    else -> buildString {
+                                        append("База загружена")
+                                        if (result.added > 0) append(", новых: ${result.added}")
+                                        if (result.changed > 0) append(", изменённых: ${result.changed}")
+                                    }
+                                }
+                            },
+                            onFailure = { "Ошибка файла: ${it.message}" },
+                        )
+                    },
+                    onFailure = { "Не удалось прочитать файл: ${it.message}" },
+                ),
+            )
+        }
+    }
 
     // The starting destination of the back stack.
     val backStack = rememberNavBackStack(RecipeBaseKey)
@@ -73,13 +230,35 @@ fun App() {
                     ),
                     entryProvider = entryProvider {
                         entry<RecipeBaseKey> {
-                            RecipeBaseDestination(onMenuClick = openDrawer)
+                            RecipeBaseDestination(
+                                recipes = recipes,
+                                onMenuClick = openDrawer,
+                                onRecipeClick = { recipe ->
+                                    backStack.add(RecipeDetailKey(recipe.id))
+                                },
+                            )
+                        }
+                        entry<RecipeDetailKey> { key ->
+                            RecipeDetailDestination(
+                                recipe = recipes.firstOrNull { it.id == key.recipeId },
+                                onBackClick = { backStack.removeLastOrNull() },
+                            )
                         }
                         entry<OptionsKey> {
                             OptionsDestination(
                                 textScale = textScale,
                                 onTextScaleChange = { newScale ->
                                     scope.launch { settings.setTextScale(newScale) }
+                                },
+                                databaseStatus = databaseStatus,
+                                lastExportLabel = if (lastExportAt > 0L) {
+                                    "Посл. сохр.: " + formatMoment(lastExportAt)
+                                } else {
+                                    null
+                                },
+                                onExportDatabase = exportDatabase,
+                                onImportDatabase = {
+                                    importLauncher.launch(arrayOf(CSV_MIME, "*/*"))
                                 },
                                 onMenuClick = openDrawer,
                             )
@@ -90,3 +269,10 @@ fun App() {
         }
     }
 }
+
+/**
+ * Date + time of the last export, in the same shape the file name would have:
+ * "25.12.2026 10:13". Local time — it is the clock the user sees.
+ */
+private fun formatMoment(millis: Long): String =
+    SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.US).format(Date(millis))

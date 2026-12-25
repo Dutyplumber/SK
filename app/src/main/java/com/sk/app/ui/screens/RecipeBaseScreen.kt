@@ -13,7 +13,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -26,16 +25,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
 import com.sk.app.ui.components.SkListItem
 import com.sk.app.ui.components.SkTopAppBar
+import com.sk.app.ui.model.AllCategories
+import com.sk.app.ui.model.Recipe
 import com.sk.app.ui.model.RecipeCategories
-import com.sk.app.ui.model.SampleRecipes
 import com.sk.app.ui.theme.SkDimens
+import com.sk.app.ui.theme.SkPressLabel
+import com.sk.app.ui.theme.SkPressSurface
 import com.sk.app.ui.theme.SkText
 import com.sk.app.ui.theme.SkTheme
-import com.sk.app.ui.theme.chipColors
-import com.sk.app.ui.theme.chipElevation
 import com.sk.app.ui.theme.textFieldColors
 
 /**
@@ -45,20 +44,28 @@ import com.sk.app.ui.theme.textFieldColors
  * category chips, and the recipe list. Both the text query and the category
  * filter the list.
  *
+ * [recipes] is the loaded base (see `RecipeRepository`): the screen itself
+ * knows nothing about storage, which keeps the preview and the screen honest.
+ *
  * Every spacing value comes from [SkDimens] and every row from [SkListItem], so
  * the screen matches the rest of the app without hard-coded numbers.
  */
 @Composable
 fun RecipeBaseScreen(
     modifier: Modifier = Modifier,
+    recipes: List<Recipe> = emptyList(),
     onMenuClick: () -> Unit = {},
+    onRecipeClick: (Recipe) -> Unit = {},
 ) {
     var query by remember { mutableStateOf("") }
-    var category by remember { mutableStateOf(RecipeCategories.first()) }
+    var category by remember { mutableStateOf(AllCategories) }
 
-    val visible = remember(query, category) {
-        SampleRecipes.filter { recipe ->
-            val byCategory = (category == RecipeCategories.first()) || (recipe.category == category)
+    // «Все» is the first chip and means "no category filter".
+    val categories = remember { listOf(AllCategories) + RecipeCategories }
+
+    val visible = remember(recipes, query, category) {
+        recipes.filter { recipe ->
+            val byCategory = (category == AllCategories) || (recipe.category == category)
             val byQuery = query.isBlank() ||
                 recipe.title.contains(query, ignoreCase = true) ||
                 recipe.category.contains(query, ignoreCase = true)
@@ -84,6 +91,7 @@ fun RecipeBaseScreen(
             Spacer(Modifier.height(SkDimens.TopGap))
 
             // Search — «поиск по вводу»
+            val searchShape = RoundedCornerShape(SkDimens.InputFieldRadius)
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
@@ -92,7 +100,7 @@ fun RecipeBaseScreen(
                 textStyle = SkText.itemTitle,
                 placeholder = { Text("Поиск по названию или категории", style = SkText.itemSubtitle) },
                 singleLine = true,
-                shape = RoundedCornerShape(16.dp),
+                shape = searchShape,
                 colors = textFieldColors(),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -112,18 +120,16 @@ fun RecipeBaseScreen(
                     .padding(horizontal = SkDimens.ScreenPadding),
                 horizontalArrangement = Arrangement.spacedBy(SkDimens.ItemGap),
             ) {
-                RecipeCategories.forEach { name ->
-                    FilterChip(
+                categories.forEach { name ->
+                    // Same press language as every other surface in the app:
+                    // the shadow sinks and the fill turns white, no ripple.
+                    // A selected chip is white for the same reason.
+                    SkPressSurface(
                         selected = name == category,
                         onClick = { category = name },
-                        elevation = chipElevation(selected = name == category),
-                        colors = chipColors(),
-                        // No outline: M3 draws a 1 dp border by default, which
-                        // on top of the elevation read as a second, inner
-                        // shadow. The recipe cards have no border either.
-                        border = null,
-                        label = { Text(name) },
-                    )
+                    ) {
+                        SkPressLabel(name)
+                    }
                 }
             }
 
@@ -150,7 +156,10 @@ fun RecipeBaseScreen(
                         SkListItem(
                             title = recipe.title,
                             subtitle = recipe.category,
-                            trailing = "${recipe.timeMinutes} мин",
+                            trailing = ingredientsLabel(recipe.ingredients.size),
+                            // Tapping a row opens the recipe; the screen does
+                            // not know how that navigation happens.
+                            onClick = { onRecipeClick(recipe) },
                         )
                     }
                     item { Spacer(Modifier.height(SkDimens.ListEndGap)) }
@@ -166,4 +175,16 @@ private fun RecipeBasePreview() {
     SkTheme {
         RecipeBaseScreen(onMenuClick = {})
     }
+}
+
+/** Russian plural for the ingredient counter shown on the right of a row. */
+private fun ingredientsLabel(count: Int): String {
+    val mod10 = count % 10
+    val mod100 = count % 100
+    val word = when {
+        mod10 == 1 && mod100 != 11 -> "ингредиент"
+        mod10 in 2..4 && mod100 !in 12..14 -> "ингредиента"
+        else -> "ингредиентов"
+    }
+    return "$count $word"
 }

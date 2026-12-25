@@ -20,8 +20,9 @@ data object RecipeBaseKey : NavKey
 data object OptionsKey : NavKey
 
 /**
- * Route key for a future recipe detail screen: the id is part of the key, so
- * the back stack entry is saved and restored with it.
+ * «Рецепт» — the detail screen of one recipe. The id is the recipe's title, the
+ * same key the CSV codec uses, so the entry can be restored after process death
+ * without a lookup table.
  */
 @Serializable
-data class RecipeDetailKey(val recipeId: Int) : NavKey
+data class RecipeDetailKey(val recipeId: String) : NavKey

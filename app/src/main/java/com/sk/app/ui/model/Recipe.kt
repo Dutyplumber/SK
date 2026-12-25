@@ -1,34 +1,53 @@
 package com.sk.app.ui.model
 
 /**
- * Recipe card shown in the recipe base list. Placeholder data for now — the
- * real source (Room / network) comes later.
+ * One ingredient of a recipe: the name, how much of it and in which unit.
+ *
+ * [amount] is a number, not a string, so the CSV stays sortable/editable in a
+ * spreadsheet and a future scale (для N порций) can do arithmetic on it.
+ */
+data class Ingredient(
+    val name: String,
+    val amount: Double,
+    val unit: String,
+)
+
+/**
+ * A recipe as it is stored in the external base (`sk_base.csv`).
+ *
+ * [id] is derived from the title — the CSV has no id column — and is used as a
+ * stable list key and, later, to open the recipe detail screen.
  */
 data class Recipe(
-    val id: Int,
+    val id: String,
     val title: String,
     val category: String,
-    val timeMinutes: Int,
+    val ingredients: List<Ingredient>,
+    val description: String,
 )
 
-/** Recipe categories used by the filter row on the recipe base screen. */
+/**
+ * Category filter row on the recipe base screen: [All] first, then the fixed
+ * list of recipe categories. The same names are written into the CSV, so the
+ * two can never drift apart.
+ */
+const val AllCategories = "Все"
+
+/** Fixed set of recipe categories stored in the base. */
 val RecipeCategories = listOf(
-    "Все",
-    "Завтрак",
-    "Обед",
-    "Ужин",
-    "Десерт",
-    "Выпечка",
+    "Завтраки",
+    "Первое",
+    "Второе",
+    "Салаты и закуски",
+    "ВДХ",
+    "Прочее",
 )
 
-/** Demo content, replaced once there is a data source. */
-val SampleRecipes = listOf(
-    Recipe(1, "Блины", "Завтрак", 25),
-    Recipe(2, "Омлет", "Завтрак", 10),
-    Recipe(3, "Сырники", "Завтрак", 20),
-    Recipe(4, "Борщ", "Обед", 90),
-    Recipe(5, "Пельмени", "Ужин", 60),
-    Recipe(6, "Шарлотка", "Выпечка", 50),
-    Recipe(7, "Тирамису", "Десерт", 30),
-    Recipe(8, "Куриный суп", "Обед", 45),
+/** Values allowed in the "Единица измерения" column. */
+val RecipeUnits = listOf(
+    "г",
+    "кг",
+    "мл",
+    "л",
+    "шт",
 )
