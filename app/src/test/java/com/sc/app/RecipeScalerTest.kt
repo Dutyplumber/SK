@@ -13,21 +13,21 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The recipe detail screen recalculates amounts from one edited ingredient —
- * the rules are pure arithmetic, so they are covered here rather than on a
- * device.
+ * Экран рецепта пересчитывает граммовки от одного отредактированного
+ * ингредиента — правила здесь чисто арифметические, поэтому они проверяются
+ * тут, а не на устройстве.
  */
 class RecipeScalerTest {
 
     @Test
     fun scale_factor_is_the_new_amount_over_the_old_one() {
-        // 250 г flour → 400 г: everything else grows by 1.6×.
+        // 250 г муки → 400 г: всё остальное растёт в 1,6 раза.
         assertEquals(1.6, scaleFactorFor(250.0, 400.0), 1e-9)
     }
 
     @Test
     fun scale_factor_is_one_for_a_non_positive_amount() {
-        // Not a valid weight — the recipe must not change.
+        // Не настоящий вес — рецепт не должен меняться.
         assertEquals(1.0, scaleFactorFor(250.0, 0.0), 1e-9)
         assertEquals(1.0, scaleFactorFor(250.0, -5.0), 1e-9)
     }
@@ -49,15 +49,16 @@ class RecipeScalerTest {
     @Test
     fun amount_is_formatted_with_a_decimal_comma() {
         assertEquals("1,5", formatAmount(1.5))
-        // Recalculated amounts keep one decimal only: 1/3 -> 0,3.
+        // Пересчитанные граммовки держат только один знак после запятой:
+        // 1/3 -> 0,3.
         assertEquals("0,3", formatAmount(1.0 / 3.0))
     }
 
     @Test
     fun recalculated_amount_keeps_one_decimal_only() {
-        // 2 шт × 1.6 = 3.2 -> 3 (pieces are whole), 250 г × 1.6 = 400 г.
+        // 2 шт × 1,6 = 3,2 -> 3 (штуки целые), 250 г × 1,6 = 400 г.
         assertEquals(400.0, Ingredient("Мука", 250.0, "г").scaledAmount(1.6), 1e-9)
-        // 100 г × 1.234 = 123.4 — not 123.456789.
+        // 100 г × 1,234 = 123,4 — а не 123,456789.
         assertEquals(123.4, Ingredient("Щепотка", 100.0, "г").scaledAmount(1.234), 1e-9)
     }
 
@@ -69,7 +70,7 @@ class RecipeScalerTest {
 
     @Test
     fun piece_counts_are_rounded_to_whole_pieces() {
-        // 2 шт × 1.6 = 3.2 — a recipe cannot call for 3,2 eggs.
+        // 2 шт × 1,6 = 3,2 — 3,2 яйца в рецепте быть не может.
         assertEquals("3 шт", Ingredient("Яйцо", 2.0, "шт").amountLabel(1.6))
     }
 
@@ -110,7 +111,7 @@ class RecipeScalerTest {
 
     @Test
     fun amount_field_rejects_a_second_decimal_digit() {
-        // 25,55 is beyond the one-decimal the recalc keeps.
+        // 25,55 — это больше одного знака, который оставляет пересчёт.
         assertEquals("25,5", filterAmountInput("25,5", "25,55"))
     }
 
@@ -121,7 +122,7 @@ class RecipeScalerTest {
 
     @Test
     fun amount_field_rejects_a_sign() {
-        // A negative amount is not a weight: the whole edit is refused.
+        // Отрицательная граммовка — не вес: правка отклоняется целиком.
         assertEquals("25", filterAmountInput("25", "-25"))
     }
 

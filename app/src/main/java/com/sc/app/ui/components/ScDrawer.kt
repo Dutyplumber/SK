@@ -55,8 +55,8 @@ import com.sc.app.ui.theme.ScText
 import kotlinx.coroutines.launch
 
 /**
- * One row in the left drawer. `key` is the [NavKey] pushed onto the back stack
- * when the row is tapped.
+ * Одна строка левой шторки. `key` — это [NavKey], который кладётся в стек
+ * возврата по нажатию на строку.
  *
  * [under] — экран, который должен лежать под этой записью: «Новый рецепт» —
  * не раздел, а действие, и «назад» с редактора ведёт на базу рецептов, а не на
@@ -70,29 +70,29 @@ data class DrawerEntry(
     val under: NavKey? = null,
 )
 
-/** The app's navigation drawer entries. */
+/** Записи навигационной шторки приложения. */
 val ScDrawerEntries = listOf(
     DrawerEntry(StartKey, "Старт", "Главный экран"),
     DrawerEntry(RecipeBaseKey, "База рецептов", "Поиск и категории"),
     // «Новый рецепт» — действие с базы, поэтому кладётся на неё: «назад» с
     // редактора возвращает к списку рецептов.
-    DrawerEntry(RecipeEditorKey, "Новый рецепт", "Добавить в базу", under = RecipeBaseKey),
+    DrawerEntry(RecipeEditorKey(), "Новый рецепт", "Добавить в базу", under = RecipeBaseKey),
     DrawerEntry(OptionsKey, "Опции", "Размер текста"),
 )
 
 /**
- * Modal navigation drawer with **no drag gesture** — it opens and closes only
- * through [drawerState], so both directions share one custom animation spec
- * instead of the Material 3 default that `ModalNavigationDrawer` installs
- * internally.
+ * Модальная шторка навигации **без жеста перетаскивания** — открывается и
+ * закрывается только через [drawerState], поэтому оба направления используют
+ * одну кастомную спецификацию анимации вместо дефолтной Material 3, которую
+ * `ModalNavigationDrawer` навязывает изнутри.
  *
- * Why not `ModalNavigationDrawer` (variant C):
- *   - M3 draws its own scrim and closes the drawer itself on scrim tap;
- *   - that close path always uses the internal 256 ms spec, so open (our own
- *     spec) and close (M3's) would differ again;
- *   - we do not need the swipe gesture anyway.
+ * Почему не `ModalNavigationDrawer` (вариант C):
+ *   - M3 рисует свой скрим и сам закрывает шторку по тапу по нему;
+ *   - этот путь закрытия всегда использует внутреннюю спецификацию 256 ms,
+ *     так что открытие (наша спецификация) и закрытие (M3) снова разошлись бы;
+ *   - жест смахивания нам всё равно не нужен.
  *
- * So the scrim, the sliding and the exit are all driven from here.
+ * Поэтому скрим, сдвиг и выход — всё здесь.
  */
 @Composable
 fun ScNavigationDrawer(
@@ -102,10 +102,10 @@ fun ScNavigationDrawer(
 ) {
     val scope = rememberCoroutineScope()
 
-    val isOpen = drawerState.currentValue == DrawerValue.Open ||
-        drawerState.targetValue == DrawerValue.Open
+    val isOpen = (drawerState.currentValue == DrawerValue.Open) ||
+        (drawerState.targetValue == DrawerValue.Open)
 
-    // One progress value drives everything: the sheet slide and the scrim fade.
+    // Один прогресс управляет всем: сдвигом шторки и затуханием скрима.
     val progress by animateFloatAsState(
         targetValue = if (isOpen) 1f else 0f,
         animationSpec = tween(
@@ -115,16 +115,16 @@ fun ScNavigationDrawer(
         label = "drawerProgress",
     )
 
-    // System back closes the drawer. `ModalNavigationDrawer` used to do this;
-    // we drew our own drawer, so we own the BackHandler too.
+    // Системный «назад» закрывает шторку. Раньше это делал
+    // `ModalNavigationDrawer`; свою шторку рисуем сами — значит, и BackHandler наш.
     BackHandler(enabled = isOpen) { scope.launch { drawerState.close() } }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // Content is behind the scrim and the sheet.
+        // Содержимое лежит под скримом и шторкой.
         content()
 
         if (progress > 0f) {
-            // Scrim: a plain box that consumes taps while the drawer is open.
+            // Скрим: обычный прямоугольник, перехватывающий тапы, пока шторка открыта.
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -138,25 +138,25 @@ fun ScNavigationDrawer(
         }
 
         ModalDrawerSheet(
-            // Transparent container: the sheet paints its own top-to-bottom
-            // gradient below, same as every screen's backdrop.
+            // Прозрачный контейнер: шторка сама красит свой градиент сверху
+            // вниз ниже — как фон любого экрана.
             drawerContainerColor = Color.Transparent,
-            // Rounded at both ends: the M3 default shape is rounded only at the
-            // trailing (right) corners, which left the sheet flush with the
-            // screen edge at the top and bottom.
+            // Скругление на обоих концах: дефолтная форма M3 скругляет только
+            // правые углы, из-за чего шторка упиралась в край экрана
+            // сверху и снизу.
             drawerShape = RoundedCornerShape(topEnd = 20.dp, bottomEnd = 20.dp),
-            // Never wider than two thirds of the screen, and cast the same
-            // shadow as every other raised surface in the app.
+            // Не шире двух третей экрана, и та же тень, что у любой другой
+            // приподнятой поверхности в приложении.
             //
-            // `statusBarsPadding()` is what makes the top-right rounding
-            // visible: without it the sheet starts at y = 0 and the status bar
-            // covers the corner completely.
+            // Именно `statusBarsPadding()` делает видимым скругление справа
+            // сверху: без него шторка начинается с y = 0, и статус-бар
+            // полностью закрывает угол.
             modifier = Modifier
                 .fillMaxWidth(DrawerWidthFraction)
                 .statusBarsPadding()
                 .graphicsLayer {
-                    // Slide from the left edge: at progress 0 the sheet is fully
-                    // off-screen, at 1 it is in place.
+                    // Выезд от левого края: при progress 0 шторка полностью
+                    // за экраном, при 1 — на месте.
                     translationX = -(1f - progress) * size.width
                 }
                 .shadow(
@@ -171,17 +171,17 @@ fun ScNavigationDrawer(
                     ),
                 ),
         ) {
-            // The `ModalDrawerSheet` content sits in a column that wraps its
-            // children (no `fillMaxHeight`): a `weight(1f)` spacer inside collapses
-            // (the stamp becomes 0 × 0), and an explicit height guessed from
-            // `screenHeightDp` stops ~40 dp short of the real sheet bottom. So the
-            // stamp is placed by the box alignment instead: `Alignment.BottomCenter`
-            // pins it to the sheet's true bottom edge, whatever its height is.
+            // Содержимое `ModalDrawerSheet` лежит в колонке, которая обнимает
+            // своих детей (без `fillMaxHeight`): `weight(1f)`-спейсер внутри
+            // схлопывается (подпись становится 0 × 0), а явная высота, угаданная
+            // по `screenHeightDp`, не доходит до настоящего низа шторки ~40 dp.
+            // Поэтому подпись ставится выравниванием бокса: `Alignment.BottomCenter`
+            // прибивает её к реальному нижнему краю шторки, какой бы высота ни была.
             Box(modifier = Modifier.fillMaxSize()) {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    // Drawer header: the title pinned to the left, the logo
-                    // pushed to the right edge — the logo is the visual anchor
-                    // of the panel.
+                    // Шапка шторки: заголовок прибит к левому краю, логотип
+                    // выдавлен к правому — логотип и есть визуальный якорь
+                    // панели.
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
@@ -198,7 +198,7 @@ fun ScNavigationDrawer(
                             style = ScText.screenTitle,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
-                        // Pushes the logo all the way to the right edge of the sheet.
+                        // Выдавливает логотип до самого правого края шторки.
                         Spacer(Modifier.weight(1f))
                         Image(
                             painter = painterResource(R.drawable.sclogo),
@@ -210,8 +210,8 @@ fun ScNavigationDrawer(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            // Half a row of air between the header and the first entry,
-                            // so the panel does not start with a block of cards.
+                            // Половина строки воздуха между шапкой и первой записью,
+                            // чтобы панель не начиналась сразу блоком карточек.
                             .padding(
                                 start = ScDimens.ScreenPadding,
                                 end = ScDimens.ScreenPadding,
@@ -231,11 +231,11 @@ fun ScNavigationDrawer(
                     }
                 }
 
-                // The stamp sits at the very bottom of the sheet, the same fine
-                // print as on the start screen. Its line height is tightened to
-                // the font size (only here): the caption role's 1.4× line leaves
-                // ~3 dp of empty stride below the glyphs, which reads as a much
-                // bigger gap than the token says.
+                // Подпись стоит в самом низу шторки — та же мелкая строка, что и
+                // на стартовом экране. Межстрочный интервал сжат до размера шрифта
+                // (только здесь): строка роли caption с множителем 1.4 оставляет
+                // ~3 dp пустого шага под глифами, а выглядит как куда больший
+                // отступ, чем говорит токен.
                 val caption = ScText.caption
                 Text(
                     text = "ANVstudio.SmallyCook",
@@ -253,21 +253,21 @@ fun ScNavigationDrawer(
 }
 
 /**
- * Convenience so callers don't repeat rememberDrawerState().
- * Calling open()/close() on the state is what drives this drawer — there is no
- * gesture, so the state is the single source of truth.
+ * Удобство, чтобы вызывающий код не повторял rememberDrawerState().
+ * Шторку двигают вызовы open()/close() у состояния — жеста здесь нет,
+ * поэтому состояние и есть единственный источник правды.
  */
 @Composable
 fun rememberSkDrawerState(): DrawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
 
-/** Size of the drawer header logo: a bit larger than the "SC" wordmark. */
+/** Размер логотипа в шапке шторки: чуть крупнее словесного знака "SC". */
 private val LogoSize = 80.dp
 
-/** Upper bound of the drawer width, as a fraction of the screen. */
+/** Предельная ширина шторки — доля от экрана. */
 private const val DrawerWidthFraction = 0.66f
 
-/** How long the drawer takes to slide in and out — same in both directions. */
+/** Сколько шторка выезжает и уезжает — одинаково в обе стороны. */
 private const val DrawerMotionMillis = 300
 
-/** Scrim opacity at full open. */
+/** Непрозрачность скрима при полном открытии. */
 private const val ScrimMaxAlpha = 0.32f

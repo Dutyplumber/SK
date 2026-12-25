@@ -39,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -47,16 +48,19 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.tooling.preview.Preview
 import com.sc.app.R
 import com.sc.app.ui.components.ImplicitBlurOnImeHide
+import com.sc.app.ui.components.ScTextField
 import com.sc.app.ui.components.ScTopAppBar
 import com.sc.app.ui.components.rememberImeBottomPx
 import com.sc.app.ui.components.rememberImeVisible
 import com.sc.app.ui.components.scBringCursorIntoView
+import com.sc.app.ui.components.scBringIntoViewOnFocus
 import com.sc.app.ui.model.IngredientDraft
 import com.sc.app.ui.model.Recipe
 import com.sc.app.ui.model.RecipeCategories
@@ -68,18 +72,28 @@ import com.sc.app.ui.theme.ScDimens
 import com.sc.app.ui.theme.ScFabContainer
 import com.sc.app.ui.theme.ScInputBackground
 import com.sc.app.ui.theme.ScKeyboardOptions
+import com.sc.app.ui.theme.ScPlaceholder
 import com.sc.app.ui.theme.ScPressLabel
 import com.sc.app.ui.theme.ScPressSurface
 import com.sc.app.ui.theme.ScText
 import com.sc.app.ui.theme.ScTheme
-import com.sc.app.ui.theme.textFieldColors
 
 /**
- * «Редактор» — создание нового рецепта.
+ * «Редактор» — создание нового рецепта и правка существующего.
  *
  * Форма из четырёх блоков, каждый — своя [ScCard]: название, категория
  * (чипы), ингредиенты (строки с удалением, граммовкой и единицей) и описание.
  * Внизу — фиксированная полоса с «Сохранить» и «Отмена».
+ *
+ * [initialRecipe] = null — новый рецепт (пустая форма, шапка «Новый рецепт»).
+ * Не null — правка: форма стартует заполненной данными рецепта (шапка
+ * «Редактировать рецепт»), а «изменено ли что-то» считается относительно него
+ * же, поэтому «Отмена» без правок уходит без вопроса.
+ *
+ * [copyOfRecipe] — копия: форма тоже заполнена, но к имени дописано «(копия)»
+ * ([RecipeDraft.copyOf]), а сохранение добавляет **новый** рецепт. Это не
+ * правка (`isEdits = false`): шапка — «Новый рецепт», а «Отмена» спрашивает
+ * подтверждение сразу, потому что форма уже полна данных.
  *
  * Состояние формы — [RecipeDraft]: сырые строки, которые пользователь набирает.
  * Рецепт собирается только при сохранении ([RecipeDraft.toRecipe]), поэтому
@@ -88,29 +102,54 @@ import com.sc.app.ui.theme.textFieldColors
  *
  * Кнопка «Сохранить» спрашивает подтверждение (рецепт пишется в базу
  * безвозвратно), затем отдаёт готовый [Recipe] в [onSave] — запись в файл и
- * возврат на базу делает приложение.
+ * возврат на базу делает приложение. Если правка меняет название на уже
+ * занятое другим рецептом, приложение не сохраняет и поднимает [nameTaken] —
+ * форма говорит об этом и просит выбрать другое название ([onNameTakenShown]
+ * гасит сообщение).
  */
 @Composable
 fun RecipeEditorScreen(
     modifier: Modifier = Modifier,
     onBackClick: () -> Unit = {},
     onSave: (Recipe) -> Unit = {},
+    initialRecipe: Recipe? = null,
+    copyOfRecipe: Recipe? = null,
+    nameTaken: Boolean = false,
+    onNameTakenShown: () -> Unit = {},
 ) {
-    var draft by remember { mutableStateOf(RecipeDraft()) }
+    // Форма стартует не с пустого места, когда есть откуда её заполнить:
+    //  - [initialRecipe] — режим правки: форма из его данных, сохранение
+    //    обновляет этот же рецепт;
+    //  - [copyOfRecipe] — копия: форма из его данных + «(копия)» к имени,
+    //    а сохранение добавляет **новый** рецепт.
+    val initialDraft = remember(initialRecipe, copyOfRecipe) {
+        when {
+            initialRecipe != null -> RecipeDraft.from(initialRecipe)
+            copyOfRecipe != null -> RecipeDraft.copyOf(copyOfRecipe)
+            else -> RecipeDraft()
+        }
+    }
+    var draft by remember(initialRecipe, copyOfRecipe) { mutableStateOf(initialDraft) }
+    // Правка — только когда правим существующий рецепт; копия — это новый.
+    val isEdits: Boolean = initialRecipe != null
+    // Что-то поменялось относительно исходного рецепта (или пустой формы).
+    // Копия считается «непустой» с самого начала: форма уже заполнена
+    // чужими данными, и случайный выход потеряет работу.
+    val edited: Boolean = (draft != initialDraft) || (copyOfRecipe != null)
     // «Отмена» — это тоже выход; спрашиваем подтверждение, только если
     // в форме что-то уже набрано, чтобы не терять ввод случайным тапом.
-    var confirmDiscard by remember { mutableStateOf(false) }
+    var confirmDiscard by remember { mutableStateOf(value = false) }
     // «Сохранить» тоже спрашивает: запись в базу — необратимая операция.
-    var confirmSave by remember { mutableStateOf(false) }
+    var confirmSave by remember { mutableStateOf(value = false) }
     // Форма не дозаполнена — показываем вместо всего диалога «Не все поля
     // заполнены».
-    var incomplete by remember { mutableStateOf(false) }
+    var incomplete by remember { mutableStateOf(value = false) }
 
     // «Отмена» — стрелка назад в шапке и системный back; оба идут через
     // одну функцию: спрашиваем подтверждение, если в форме что-то уже
-    // набрано, чтобы не терять ввод.
+    // набрано (или изменено относительно исходного рецепта), чтобы не терять ввод.
     val cancel: () -> Unit = {
-        if (draft.isPristine) onBackClick() else confirmDiscard = true
+        if (!edited) onBackClick() else confirmDiscard = true
     }
     // Системный back — тот же путь, что у стрелки в шапке. enabled = true
     // всегда: даже на пустой форме мы сами вызываем onBackClick, иначе
@@ -126,18 +165,29 @@ fun RecipeEditorScreen(
     val focusManager = LocalFocusManager.current
     // Поле описания держим как TextFieldValue: нужно знать позицию курсора
     // (чтобы показывать именно его прямоугольник, а не всю карточку).
-    var descriptionValue by remember { mutableStateOf(TextFieldValue("")) }
+    // Стартовое значение — из исходного черновика (в правке это текст
+    // рецепта): иначе эффект-синхронизатор ниже затёр бы префилл пустой
+    // строкой раньше, чем тот успел бы переехать в поле.
+    var descriptionValue by remember(initialRecipe, copyOfRecipe) {
+        mutableStateOf(TextFieldValue(initialDraft.description))
+    }
     var descriptionLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    // В фокусе ли описание: только оно и должено крутить экран по курсору —
+    // иначе при фокусе в другом поле клавиатура пересчитает [imeBottomPx] и
+    // описание утянет экран к себе.
+    var descriptionFocused by remember { mutableStateOf(value = false) }
     // Сколько снизу закрывает клавиатура (в px) — на столько задрать курсор.
     val imeBottomPx = rememberImeBottomPx()
     // Полная синхронизация: draft.description — источник для сохранения.
-    LaunchedEffect(descriptionValue.text) {
+    // Оба эффекта привязаны к initialRecipe, чтобы при смене редактируемого
+    // рецепта (повторное открытие редактора) поле перечиталось заново.
+    LaunchedEffect(descriptionValue.text, initialRecipe, copyOfRecipe) {
         if (draft.description != descriptionValue.text) {
             draft = draft.copy(description = descriptionValue.text)
         }
     }
     // Обратно: если description меняется не из поля (например, восстановление).
-    LaunchedEffect(draft.description) {
+    LaunchedEffect(draft.description, initialRecipe, copyOfRecipe) {
         if (descriptionValue.text != draft.description) {
             descriptionValue = descriptionValue.copy(text = draft.description)
         }
@@ -158,7 +208,7 @@ fun RecipeEditorScreen(
         contentWindowInsets = WindowInsets.ime,
         topBar = {
             ScTopAppBar(
-                title = "Новый рецепт",
+                title = if (isEdits) "Редактировать рецепт" else "Новый рецепт",
                 onBackClick = cancel,
             )
         },
@@ -172,18 +222,14 @@ fun RecipeEditorScreen(
                 // полосой, а не под ней.
                 modifier = Modifier.navigationBarsPadding(),
             ) {
-                AddIngredientFab(
-                    onClick = {
-                        draft = draft.copy(
-                            ingredients = draft.ingredients + IngredientDraft(),
-                        )
-                    },
-                )
-                SaveFab(
-                    onClick = {
-                        if (draft.canSave) confirmSave = true else incomplete = true
-                    },
-                )
+                AddIngredientFab {
+                    draft = draft.copy(
+                        ingredients = draft.ingredients + IngredientDraft(),
+                    )
+                }
+                SaveFab {
+                    if (draft.canSave) confirmSave = true else incomplete = true
+                }
             }
         },
     ) { padding ->
@@ -197,19 +243,22 @@ fun RecipeEditorScreen(
 
             // Название — такое же поле, как на «Базе рецептов»: белое,
             // прямо на градиенте, без карточки под ним.
-            OutlinedTextField(
+            ScTextField(
                 value = draft.title,
                 onValueChange = { draft = draft.copy(title = it) },
-                singleLine = true,
-                textStyle = ScText.listPositions,
-                placeholder = { Text("Наименование рецепта", style = ScText.main) },
-                shape = RoundedCornerShape(ScDimens.InputFieldRadius),
-                colors = textFieldColors(),
-                // Без проверки орфографии: см. ScKeyboardOptions.
-                keyboardOptions = ScKeyboardOptions,
+                // Название рецепта — самая крупная роль шкалы (та же, что
+                // заголовок рецепта на «Рецепте»): поле с названием должно
+                // читаться как заголовок, а не как обычное поле.
+                textStyle = ScText.recipeTitle,
+                // Плейсхолдер — обычный размер (main), как у остальных полей:
+                // подсказка не должна конкурировать с набранным названием.
+                placeholder = "Наименование рецепта",
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = ScDimens.ScreenPadding),
+                    .padding(horizontal = ScDimens.ScreenPadding)
+                    // Поле у верха экрана — при фокусе клавиатура могла бы его
+                    // закрыть; просим скролл-контейнер показать его в кадре.
+                    .scBringIntoViewOnFocus(),
             )
 
             Spacer(Modifier.height(ScDimens.SectionGap))
@@ -274,14 +323,13 @@ fun RecipeEditorScreen(
                                     },
                                 )
                             },
-                            onRemove = {
-                                draft = draft.copy(
-                                    ingredients = draft.ingredients.filterIndexed { i, _ ->
-                                        i != index
-                                    },
-                                )
-                            },
-                        )
+                        ) {
+                            draft = draft.copy(
+                                ingredients = draft.ingredients.filterIndexed { i, _ ->
+                                    i != index
+                                },
+                            )
+                        }
                     }
                 }
             }
@@ -300,10 +348,15 @@ fun RecipeEditorScreen(
                 // BasicTextField, а не OutlinedTextField: нужен TextLayoutResult
                 // (onTextLayout), а у TextFieldValue-перегрузки OutlinedTextField
                 // в M3 его нет — а без layout не узнать прямоугольник курсора.
+                // Перегрузка на TextFieldValue помечена deprecated, но нужна:
+                // замена на TextFieldState ломает ручную работу с курсором.
+                @Suppress("DEPRECATION")
                 BasicTextField(
                     value = descriptionValue,
                     onValueChange = { descriptionValue = it },
-                    textStyle = ScText.main,
+                    // Описание — как на «Рецепте»: Main, по ширине,
+                    // строки расплюснуты по краям (justify).
+                    textStyle = ScText.main.copy(textAlign = TextAlign.Justify),
                     keyboardOptions = ScKeyboardOptions,
                     onTextLayout = { descriptionLayout = it },
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.onSurface),
@@ -313,10 +366,16 @@ fun RecipeEditorScreen(
                             horizontal = ScDimens.CardPaddingH,
                             vertical = ScDimens.CardPaddingV,
                         )
+                        // Отслеживаем фокус описания: крутить экран по курсору
+                        // должно только тогда, когда пользователь реально здесь
+                        // (иначе клавиатура из другого поля утягивает экран
+                        // сюда).
+                        .onFocusChanged { descriptionFocused = it.isFocused }
                         .scBringCursorIntoView(
                             layout = descriptionLayout,
                             selection = descriptionValue.selection,
                             bottomInset = imeBottomPx,
+                            focused = descriptionFocused,
                         ),
                     decorationBox = { innerTextField ->
                         Box(
@@ -331,11 +390,14 @@ fun RecipeEditorScreen(
                                     vertical = ScDimens.FieldInnerPaddingV,
                                 ),
                         ) {
-                            if (descriptionValue.text.isEmpty()) {
+                            // Подсказка видна только пока поле пустое и не в
+                            // фокусе — как у остальных полей (ScTextField).
+                            if (descriptionValue.text.isEmpty() && !descriptionFocused) {
                                 Text(
                                     text = "Описание рецепта",
                                     style = ScText.main,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    // Тот же тон подсказки, что у ScTextField.
+                                    color = ScPlaceholder,
                                 )
                             }
                             innerTextField()
@@ -379,13 +441,31 @@ fun RecipeEditorScreen(
     if (confirmSave) {
         ScEditorDialog(
             title = "Сохранить рецепт?",
-            body = "Рецепт «${draft.title.trim()}» будет добавлен в базу.",
+            body = if (isEdits) {
+                "Изменения рецепта «${draft.title.trim()}» будут записаны в базу."
+            } else {
+                "Рецепт «${draft.title.trim()}» будет добавлен в базу."
+            },
             onDismissRequest = { confirmSave = false },
             confirm = "Сохранить" to {
                 confirmSave = false
                 draft.toRecipe()?.let(onSave)
             },
             dismiss = "Отмена" to { confirmSave = false },
+        )
+    }
+
+    // Название занято другим рецептом (только в режиме правки): сохранение
+    // отказано, рецепт с таким названием в базе уже есть. Появляется, когда
+    // приложение вернуло отказ (nameTaken), — показываем один раз и гасим.
+    if (nameTaken) {
+        ScEditorDialog(
+            title = "Такое название уже есть",
+            body = "Рецепт с названием «${draft.title.trim()}» уже есть в базе. " +
+                "Выберите другое название.",
+            onDismissRequest = { onNameTakenShown() },
+            confirm = "Понятно" to { onNameTakenShown() },
+            dismiss = "Закрыть" to { onNameTakenShown() },
         )
     }
 }
@@ -412,17 +492,19 @@ private fun EditorIngredientRow(
     ) {
         // Имя ингредиента: до трёх строк, если не влезает — окно растёт
         // по высоте вместе с текстом. Во всю ширину — крестик его не теснит.
-        OutlinedTextField(
+        ScTextField(
             value = draft.name,
             onValueChange = { onChange(draft.copy(name = it)) },
-            placeholder = { Text("Ингредиент", style = ScText.main) },
+            placeholder = "Ингредиент",
             textStyle = ScText.listPositions,
-            shape = RoundedCornerShape(ScDimens.InputFieldRadius),
-            colors = textFieldColors(),
-            // Без проверки орфографии: см. ScKeyboardOptions.
-            keyboardOptions = ScKeyboardOptions,
-            maxLines = ScDimens.IngredientNameMaxLines,
-            modifier = Modifier.fillMaxWidth(),
+            // Имя бывает до трёх строк: однострочным его не делаем.
+            singleLine = false,
+            maxLines = ScDimens.INGREDIENT_NAME_MAX_LINES,
+            // Поле ингредиента легко уезжает за край (их много, и они в
+            // середине экрана) — при фокусе просим показать его в кадре.
+            modifier = Modifier
+                .fillMaxWidth()
+                .scBringIntoViewOnFocus(),
         )
 
         Row(
@@ -430,24 +512,18 @@ private fun EditorIngredientRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(ScDimens.EditorChipGap),
         ) {
-            OutlinedTextField(
+            ScTextField(
                 value = draft.amount,
                 // То же правило, что у граммовки на «Рецепте»: цифры,
                 // ≤ 4 цифр, один знак после запятой, знак не принимается.
                 onValueChange = {
                     onChange(draft.copy(amount = filterAmountInput(draft.amount, it)))
                 },
-                placeholder = { Text("0", style = ScText.main) },
-                singleLine = true,
+                placeholder = "0",
                 textStyle = ScText.listPositions,
-                shape = RoundedCornerShape(ScDimens.InputFieldRadius),
-                colors = textFieldColors(),
-                // Без проверки орфографии: см. ScKeyboardOptions.
-                keyboardOptions = ScKeyboardOptions.copy(keyboardType = KeyboardType.Decimal),
                 modifier = Modifier
                     .width(ScDimens.EditorAmountFieldWidth)
-                    // Та же высота, что у окна единицы: оба поля — одна строка.
-                    .height(ScDimens.EditorFieldHeight),
+                    .scBringIntoViewOnFocus(),
             )
             UnitField(
                 selected = draft.unit,
@@ -469,7 +545,8 @@ private fun EditorIngredientRow(
  * (`textFieldColors()`), по тапу — наш диалог с вариантами кнопками (как
  * предупреждения: карточка поверх затемнения, [ScPressSurface] в столбик).
  *
- * Шрифт не жирный: выбранная единица — это значение поля, а не его название.
+ * Шрифт — как у граммовки рядом: это тоже значение поля, а не его
+ * название, поэтому `listPositions` (одна роль с вводимым числом).
  */
 @Composable
 private fun UnitField(
@@ -478,25 +555,17 @@ private fun UnitField(
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var open by remember { mutableStateOf(false) }
+    var open by remember { mutableStateOf(value = false) }
 
     Box(modifier = modifier) {
-        OutlinedTextField(
+        ScTextField(
             value = selected,
             onValueChange = {},
-            readOnly = true,
-            singleLine = true,
-            // Не жирный: значение поля, а не заголовок.
-            // Тот же стиль, что у подсказки «Ингредиент»: размер подписи,
-            // обычный (не Bold).
-            textStyle = ScText.main,
-            shape = RoundedCornerShape(ScDimens.InputFieldRadius),
-            colors = textFieldColors(),
-            modifier = Modifier
-                .fillMaxWidth()
-                // Точная высота поля граммовки — окно единицы той же черты.
-                .height(ScDimens.EditorFieldHeight)
-                .semantics { contentDescription = "Единица измерения" },
+            enabled = false,
+            // То же, что у граммовки рядом: значение поля.
+            textStyle = ScText.listPositions,
+            contentDescription = "Единица измерения",
+            modifier = Modifier.fillMaxWidth(),
         )
         // `readOnly` само тапы не открывает: прозрачный слой без ripple поверх поля.
         Box(

@@ -1,6 +1,5 @@
 package com.sc.app.ui.theme
 
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.LocalRippleThemeConfiguration
 import androidx.compose.material3.MaterialTheme
@@ -43,20 +42,18 @@ private val LightColorScheme = lightColorScheme(
 )
 
 /**
- * Material 3 theme for SC.
+ * Тема Material 3 для SC.
  *
- * The app is light-only: the dark scheme was removed, so there is no theme
- * switch anywhere. Dynamic colour is off as well — the greyscale palette is
- * fixed.
+ * Приложение только светлое: тёмная схема удалена, поэтому переключателя темы
+ * нигде нет. Динамический цвет тоже выключен — серая палитра фиксированная.
  *
- * [textScale] multiplies the app text roles — see [TextRole].
+ * [textScale] умножает текстовые роли приложения — см. [TextRole].
  *
- * There is no ripple anywhere: a press is shown by pressing the surface down
- * instead — the elevation drops and the fill turns white, see [ScCard].
- * [ScRipple] is `null`, which is how material3 disables the ripple for
- * everything below the theme.
+ * Ряби нет нигде: нажатие показывается тем, что поверхность вдавливается, —
+ * высота падает, а заливка становится белой, см. [ScCard].
+ * [ScRipple] равен `null` — так material3 отключает рябь для всего, что ниже
+ * темы.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ScTheme(
     textScale: TextScaleStep = TextScaleStep.Default,

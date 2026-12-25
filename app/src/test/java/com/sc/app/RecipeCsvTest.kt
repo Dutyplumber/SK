@@ -9,9 +9,10 @@ import org.junit.Assert.fail
 import org.junit.Test
 
 /**
- * The CSV codec is the contract between the app and the user's own file, so it
- * is covered on the JVM: a round-trip, the RFC 4180 quoting rules, the merge of
- * ingredient rows back into one recipe, and the user-facing error messages.
+ * CSV-кодек — это контракт между приложением и файлом самого пользователя,
+ * поэтому он проверяется на JVM: round-trip, правила кавычек по RFC 4180,
+ * склейка строк ингредиентов обратно в один рецепт и тексты ошибок,
+ * которые видит пользователь.
  */
 class RecipeCsvTest {
 
@@ -37,8 +38,9 @@ class RecipeCsvTest {
 
     @Test
     fun export_file_name_is_stable() {
-        // The export remembers the document it wrote into and overwrites that
-        // same file, so the suggested name must not carry a date or a counter.
+        // Экспорт запоминает документ, в который писал, и перезаписывает
+        // именно его, поэтому в предлагаемом имени не должно быть ни даты,
+        // ни счётчика.
         assertEquals("sc_base.csv", RecipeCsv.EXPORT_FILE_NAME)
     }
 
@@ -48,7 +50,7 @@ class RecipeCsvTest {
 
         assertTrue(csv.startsWith("\uFEFF"))
         assertTrue(csv.contains("\r\n"))
-        // Three ingredients → three data rows plus the header.
+        // Три ингредиента → три строки данных плюс шапка.
         assertEquals(4, csv.trim().split("\r\n").size)
     }
 
@@ -96,11 +98,11 @@ class RecipeCsvTest {
         val csv = RecipeCsv.encode(listOf(blini))
         val rows = csv.removePrefix("\uFEFF").split("\r\n").filter { it.isNotBlank() }
 
-        // Header + three ingredients.
+        // Шапка + три ингредиента.
         assertEquals(4, rows.size)
-        // First row carries title, category and description.
+        // В первой строке есть название, категория и описание.
         assertTrue(rows[1].startsWith("Блины,Завтраки,Молоко,500,мл"))
-        // The rest carry the ingredient columns only — no repeats.
+        // В остальных — только колонки ингредиента, без повторов.
         assertEquals(",,Мука,250,г,", rows[2])
         assertEquals(",,Яйцо,2,шт,", rows[3])
     }
@@ -144,8 +146,8 @@ class RecipeCsvTest {
 
     @Test
     fun decode_accepts_comma_as_decimal_separator() {
-        // A comma is a field separator in CSV, so a decimal comma has to be
-        // quoted: "1,5".
+        // В CSV запятая — разделитель полей, поэтому десятичную запятую
+        // приходится брать в кавычки: "1,5".
         val csv = RecipeCsv.Header + "\r\n" + "Блины,Завтраки,Молоко,\"1,5\",л,Описание\r\n"
 
         assertEquals(1.5, RecipeCsv.decode(csv).single().ingredients.single().amount, 0.0001)

@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.RippleConfiguration
 import androidx.compose.material3.RippleThemeConfiguration
 import androidx.compose.runtime.Composable
@@ -23,18 +22,18 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
- * One elevation scale for the whole screen. Every raised element reads the
- * same numbers so the page never looks like it came from two designs.
+ * Одна шкала высот на весь экран. Все приподнятые элементы читают одни и те же
+ * числа, чтобы страница не выглядела собранной из двух разных дизайнов.
  */
 val ScElevationRaised: Dp = 16.dp
 val ScElevationPressed: Dp = 6.dp
 
 /**
- * The app's shadow: the platform elevation shadow, one call used by every
- * raised surface so all of them cast the same.
+ * Тень приложения: платформенная тень высоты, один вызов на все приподнятые
+ * поверхности, чтобы все они отбрасывали одну и ту же.
  *
- * The colour is left to the system (it draws an elevation shadow in black
- * anyway); the only knob is the elevation itself.
+ * Цвет отдаётся системе (она всё равно рисует тень высоты чёрной);
+ * единственная ручка — сама высота.
  */
 fun Modifier.scShadow(elevation: Dp, shape: Shape): Modifier = shadow(
     elevation = elevation,
@@ -43,56 +42,56 @@ fun Modifier.scShadow(elevation: Dp, shape: Shape): Modifier = shadow(
 )
 
 /**
- * Shape of a chip (a filter in the category row) and of the buttons on «Опции»:
- * a rounded rectangle whose radius is smaller than a card's — [ScDimens.ChipRadius].
- * The corner has to look equally round on a small control and on a big card, so
- * the radius follows the element's size rather than copying the cards' 12 dp.
+ * Форма чипа (фильтра в строке категорий) и кнопок на «Опции»: скруглённый
+ * прямоугольник, радиус которого меньше, чем у карточки, — [ScDimens.ChipRadius].
+ * Угол должен выглядеть одинаково круглым и на маленьком элементе, и на большой
+ * карточке, поэтому радиус следует размеру элемента, а не копирует 12 dp карточек.
  */
 val ChipShape: Shape = RoundedCornerShape(ScDimens.ChipRadius)
 
 /**
- * Press feedback = no ripple at all. The app answers a touch by *pressing the
- * surface down* instead of painting a wave on top of it:
+ * Отклик на нажатие = никакой ряби. На касание приложение отвечает тем, что
+ * *вдавливает поверхность*, а не рисует волну поверх неё:
  *
- *  - the elevation drops from [ScElevationRaised] to [ScElevationPressed];
- *  - a pressed surface turns bright white — see [ScPressedContainer].
+ *  - высота падает с [ScElevationRaised] до [ScElevationPressed];
+ *  - нажатая поверхность становится ярко-белой — см. [ScPressedContainer].
  *
- * A ripple was tried (white, too) and removed: it draws *over* the label and,
- * while held, washes the text out to grey. The fill already says "pressed".
+ * Рябь пробовали (тоже белую) и убрали: она рисуется *поверх* подписи и, пока
+ * палец зажат, вымывает текст в серый. Заливка уже говорит «нажато».
  *
- * [ScRipple] is the null configuration, which is the documented way to disable
- * the ripple for everything below [ScTheme].
+ * [ScRipple] — это null-конфигурация, задокументированный способ отключить
+ * рябь для всего, что ниже [ScTheme].
  */
 
 /**
- * Fill of a surface while it is being pressed: pure white, the brightest tone
- * the palette has. Selected chips and option buttons use the same tone, so
- * "bright" always means "this is the thing the user is dealing with".
+ * Заливка поверхности, пока её нажимают: чистый белый, самый яркий тон
+ * палитры. Выбранные чипы и кнопки-опции используют тот же тон, поэтому
+ * «ярко» всегда значит «это то, с чем сейчас работает пользователь».
  */
 val ScPressedContainer: Color = ScPressedPeach
 
 /**
- * Composition-local override installed once by [ScTheme]: `null` removes the
- * ripple completely, so no built-in component paints one and no press state
- * layer ever lands on top of a label.
+ * Локальный для композиции оверрайд, который один раз ставит [ScTheme]: `null`
+ * полностью убирает рябь, так что ни один встроенный компонент её не рисует и
+ * слой состояния нажатия никогда не ложится поверх подписи.
  */
 val ScRipple: RippleConfiguration? = null
 
 /**
- * Focus indication stays opacity-based (the Material default); inset focus
- * rings are not used anywhere in the app.
+ * Индикация фокуса остаётся на основе прозрачности (дефолт Material);
+ * внутренние кольца фокуса в приложении не используются нигде.
  */
 val ScRippleTheme: RippleThemeConfiguration =
     RippleThemeConfiguration(RippleThemeConfiguration.Focus.Opacity)
 
 /**
- * Card that is barely lighter than the page: it uses `surface` (only a step
- * above the gradient's midpoint) plus a soft shadow, so it reads as a raised
- * sheet without breaking the greyscale.
+ * Карточка, едва светлее страницы: она берёт `surface` (всего на шаг выше
+ * середины градиента) плюс мягкую тень, так что читается как приподнятый лист
+ * и при этом не ломает серую гамму.
  *
- * Pass [onClick] to make the whole card tappable: it gets the app's press
- * feedback — the card sinks ([ScElevationPressed]) and turns white while the
- * finger is down. No ripple is drawn.
+ * Передайте [onClick], чтобы вся карточка стала нажимаемой: она получит
+ * отклик приложения — карточка тонет ([ScElevationPressed]) и белеет, пока
+ * палец зажат. Рябь не рисуется.
  */
 @Composable
 fun ScCard(
@@ -122,7 +121,7 @@ fun ScCard(
                 if (onClick != null) {
                     Modifier.clickable(
                         interactionSource = interactionSource,
-                        // No ripple: the press is expressed by elevation + fill.
+                        // Без ряби: нажатие выражается высотой + заливкой.
                         indication = null,
                         onClick = onClick,
                     )
@@ -132,22 +131,6 @@ fun ScCard(
             ),
     ) { content() }
 }
-
-/**
- * Near-white, borderless text field — the app-wide input look. The container is
- * [ScInputBackground] and the outline is transparent in every state, so the
- * field reads as a clean light rectangle on the grey page.
- */
-@Composable
-fun textFieldColors() = OutlinedTextFieldDefaults.colors(
-    focusedContainerColor = ScInputBackground,
-    unfocusedContainerColor = ScInputBackground,
-    disabledContainerColor = ScInputBackground,
-    focusedBorderColor = Color.Transparent,
-    unfocusedBorderColor = Color.Transparent,
-    disabledBorderColor = Color.Transparent,
-    errorBorderColor = Color.Transparent,
-)
 
 /**
  * Настройки клавиатуры для всех полей приложения: без системной проверки

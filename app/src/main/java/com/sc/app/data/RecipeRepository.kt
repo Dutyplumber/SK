@@ -10,15 +10,16 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
- * The recipe base: a single CSV file kept inside the app's private folder.
+ * База рецептов: один CSV-файл во внутренней папке приложения.
  *
- * Layout: `filesDir/sc_base/sc_base.csv`. On the very first run the file does
- * not exist yet, so it is copied from `assets/sc_base.csv` (header + one demo
- * recipe). After that the app owns the file and the user moves it out/in
- * through the system file picker — see [export] and [import].
+ * Раскладка: `filesDir/sc_base/sc_base.csv`. При самом первом запуске файла
+ * ещё нет, поэтому он копируется из `assets/sc_base.csv` (заголовок + один
+ * демо-рецепт). Дальше файлом владеет приложение, а пользователь выносит его
+ * наружу и заносит обратно через системный файловый пикер — см. [export] и
+ * [import].
  *
- * Parsing and disk work run on [Dispatchers.IO]: the file may be a user's own,
- * potentially a few hundred recipes long.
+ * Разбор и работа с диском идут в [Dispatchers.IO]: файл может быть
+ * пользовательским, а то и на несколько сотен рецептов.
  */
 class RecipeRepository(private val context: Context) {
 
@@ -27,18 +28,19 @@ class RecipeRepository(private val context: Context) {
 
     private val _recipes = MutableStateFlow<List<Recipe>>(emptyList())
 
-    /** Current base content; empty until the first [load]. */
+    /** Текущее содержимое базы; пусто до первого [load]. */
     val recipes: StateFlow<List<Recipe>> = _recipes.asStateFlow()
 
-    /** Reads the base into [recipes], creating the file from the asset if needed. */
+    /** Читает базу в [recipes], создавая файл из ассета при необходимости. */
     suspend fun load() = withContext(Dispatchers.IO) {
         if (!file.exists()) copyAsset()
         _recipes.value = readFile()
     }
 
     /**
-     * Current base as CSV text — what "Выгрузить базу" writes to the file the
-     * user picked. Re-read from disk so the exported file is exactly the base.
+     * Текущая база в виде CSV-текста — то, что пишет «Выгрузить базу» в файл,
+     * выбранный пользователем. Перечитывается с диска, чтобы выгруженный файл был
+     * ровно базой.
      */
     suspend fun export(): String = withContext(Dispatchers.IO) {
         if (!file.exists()) copyAsset()
@@ -46,14 +48,14 @@ class RecipeRepository(private val context: Context) {
     }
 
     /**
-     * Merges [csv] into the base and reports what changed.
+     * Сливает [csv] с базой и сообщает, что изменилось.
      *
-     * Not a replacement: recipes the file does not mention stay in the base
-     * untouched (see [mergeRecipes]); recipes it does mention are added, or
-     * updated when their content differs. The file is only written when the
-     * text parses, so a broken pick leaves the existing base intact; the
-     * failure is returned as an [Result.failure] carrying a
-     * [RecipeCsv.FormatException] with a ready-to-show message.
+     * Не замена: рецепты, о которых в файле нет ни слова, остаются в базе как
+     * были (см. [mergeRecipes]); упомянутые в файле добавляются или обновляются,
+     * если их содержимое отличается. Файл перезаписывается только когда текст
+     * разобрался, так что сломанный выбор файла оставляет прежнюю базу целой;
+     * ошибка возвращается как [Result.failure] с
+     * [RecipeCsv.FormatException], в котором готовое к показу сообщение.
      */
     suspend fun import(csv: String): Result<MergeResult> = withContext(Dispatchers.IO) {
         runCatching {
@@ -67,11 +69,11 @@ class RecipeRepository(private val context: Context) {
     }
 
     /**
-     * Removes the recipe with [recipeId] (its title) from the base and rewrites
-     * the file, so the deletion survives an export, an import and a restart.
+     * Удаляет рецепт с [recipeId] (его названием) из базы и переписывает файл,
+     * так что удаление переживает выгрузку, загрузку и перезапуск.
      *
-     * Returns true when a recipe was actually removed: an id that is no longer
-     * in the base is a no-op and leaves the file alone.
+     * Возвращает true, только если рецепт и правда был удалён: id, которого в
+     * базе уже нет, — ничто, и файл остаётся нетронутым.
      */
     suspend fun delete(recipeId: String): Boolean = withContext(Dispatchers.IO) {
         val current = _recipes.value
@@ -84,17 +86,44 @@ class RecipeRepository(private val context: Context) {
     }
 
     /**
-     * Adds a new recipe to the base and rewrites the file right away — so it
-     * survives an export, an import and a restart.
+     * Добавляет новый рецепт в базу и сразу переписывает файл — чтобы он пережил
+     * выгрузку, загрузку и перезапуск.
      *
-     * A recipe whose id (its title) is already taken is not added: the base is
-     * keyed by the title, so saving would silently overwrite another recipe.
-     * The caller gets `false` instead and can tell the user.
+     * Рецепт, чей id (его название) уже занят, не добавляется: база ключуется по
+     * названию, так что сохранение молча затёрло бы другой рецепт. Вместо этого
+     * вызыватель получает `false` и может сказать пользователю.
      */
     suspend fun add(recipe: Recipe): Boolean = withContext(Dispatchers.IO) {
         val current = _recipes.value
         if (current.any { it.id == recipe.id }) return@withContext false
         val updated = current + recipe
+        folder.mkdirs()
+        file.writeText(RecipeCsv.encode(updated))
+        _recipes.value = updated
+        true
+    }
+
+    /**
+     * Заменяет рецепт [originalId] (его нынешнее название) на [recipe] и
+     * переписывает файл сразу, так что правка переживает выгрузку, загрузку
+     * и перезапуск.
+     *
+     * Имя может поменяться: id рецепта — это его название, поэтому правка
+     * заголовка меняет и id. Если новое название уже занято **другим**
+     * рецептом, запись не делается — иначе одно название затёрло бы чужой
+     * рецепт (база ключуется по названию). Возвращается false, и экран
+     * говорит об этом пользователю.
+     *
+     * Порядок рецептов в базе сохраняется: обновлённый стоит на месте старого,
+     * а не уезжает в конец.
+     */
+    suspend fun update(originalId: String, recipe: Recipe): Boolean = withContext(Dispatchers.IO) {
+        val current = _recipes.value
+        val index = current.indexOfFirst { it.id == originalId }
+        if (index < 0) return@withContext false
+        val nameTaken = (recipe.id != originalId) && current.any { it.id == recipe.id }
+        if (nameTaken) return@withContext false
+        val updated = current.toMutableList().also { it[index] = recipe }
         folder.mkdirs()
         file.writeText(RecipeCsv.encode(updated))
         _recipes.value = updated

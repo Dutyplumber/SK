@@ -2,17 +2,17 @@ package com.sc.app.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Brand: pure greyscale. No hue anywhere — every colour is R == G == B.
+// Бренд: чистый серый, без оттенка — у каждого цвета R == G == B.
 //
-// The screen is a vertical gradient: near-white at the top, grey at the bottom.
-// UI elements sit *on* that gradient as raised surfaces, so the theme's
-// `surface` roles are the "raised" tone and `background` is the gradient's
-// midpoint.
+// Экран — вертикальный градиент: почти белый сверху, серый снизу.
+// Элементы интерфейса лежат *на* этом градиенте приподнятыми поверхностями,
+// поэтому роли `surface` в теме — это «приподнятый» тон, а `background` —
+// середина градиента.
 //
-// `error` is the one exception — an error has to read as an error, so it stays
-// a muted red.
+// `error` — единственное исключение: ошибка должна читаться как ошибка,
+// поэтому он остаётся приглушённо-красным.
 
-// Light scheme -----------------------------------------------------------------
+// Светлая схема ----------------------------------------------------------------
 
 val md_theme_light_primary = Color(0xFF6E6E6E)
 val md_theme_light_onPrimary = Color(0xFFFFFFFF)
@@ -30,8 +30,8 @@ val md_theme_light_error = Color(0xFFB4675F)
 val md_theme_light_onError = Color(0xFFFFFFFF)
 val md_theme_light_errorContainer = Color(0xFFF8E4E2)
 val md_theme_light_onErrorContainer = Color(0xFF5A3632)
-// surface is only a hair lighter than the page: cards sit on the gradient and
-// separate from it through the shadow alone.
+// surface лишь чуть светлее страницы: карточки лежат на градиенте и отделяются
+// от него одной только тенью.
 val md_theme_light_background = Color(0xFFDCDCDC)
 val md_theme_light_onBackground = Color(0xFF1F1F1F)
 val md_theme_light_surface = Color(0xFFE9E9E9)
@@ -48,32 +48,40 @@ val md_theme_light_surfaceTint = Color(0xFF1F1F1F)
 val md_theme_light_surfaceBright = Color(0xFFF7F7F7)
 val md_theme_light_surfaceDim = Color(0xFFE2E2E2)
 
-// Backdrop gradient stops — the only non-role colours in the app.
+// Опорные точки градиента фона — единственные цвета в приложении вне ролей.
 
-/** Top of the light gradient: almost white. */
+/** Верх светлого градиента: почти белый. */
 val ScGradientTopLight = Color(0xFFEDEDED)
 
-/** Bottom of the light gradient: a clear mid-grey. */
+/** Низ светлого градиента: явный средне-серый. */
 val ScGradientBottomLight = Color(0xFFA3A3A3)
 
-/** Input field fill — near-white, distinctly lighter than the grey card. */
+/** Заливка поля ввода — почти белая, заметно светлее серой карточки. */
 val ScInputBackground = Color(0xFFFFFFFF)
 
 /**
- * Press / selection tint: pure white. Used both for the ripple of a pressed
- * element and as the container of a selected chip or option button, so the
- * lightest tone in the app always means "the user's current choice".
+ * Тон подсказки (placeholder) в пустом поле ввода.
  *
- * The name is historical — the tint used to be a warm terracotta.
+ * Тёмнее `outline` и светлее `onSurface`: подсказка должна читаться,
+ * но не спорить с набранным текстом.
+ */
+val ScPlaceholder = Color(0xFFB4B4B4)
+
+/**
+ * Тон нажатия и выделения: чистый белый. Идёт и на рябь нажатого элемента,
+ * и в контейнер выбранного чипа или кнопки-опции, поэтому самый светлый тон
+ * в приложении всегда означает «текущий выбор пользователя».
+ *
+ * Имя историческое — раньше тон был тёплым терракотовым.
  */
 val ScPressedPeach = Color(0xFFFFFFFF)
 
 /**
- * Floating «Сброс» button on the recipe screen.
+ * Плавающая кнопка «Сброс» на экране рецепта.
  *
- * A muted brick — the one deliberate spot of colour in an otherwise grey app.
- * It is a destructive action that floats above the page, so it has to be
- * findable at a glance; a grey circle would disappear among the cards.
+ * Приглушённый кирпич — единственное намеренное цветное пятно в сером
+ * приложении. Это разрушительное действие, висящее над страницей, поэтому
+ * его должно быть видно с первого взгляда; серый круг потерялся бы среди
+ * карточек.
  */
 val ScFabContainer = Color(0xFFB57A63)
-

@@ -21,7 +21,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -51,6 +50,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.window.Dialog
+import com.sc.app.ui.components.ScTextField
 import com.sc.app.ui.components.ScTopAppBar
 import com.sc.app.ui.components.ScTopBarAction
 import com.sc.app.ui.model.Ingredient
@@ -65,32 +65,30 @@ import com.sc.app.ui.theme.ScDimens
 import com.sc.app.ui.theme.ScFabContainer
 import com.sc.app.ui.theme.ScPressSurface
 import com.sc.app.ui.theme.ScText
-import com.sc.app.ui.theme.ScKeyboardOptions
 import com.sc.app.ui.theme.ScTheme
 import com.sc.app.ui.theme.scPressArea
-import com.sc.app.ui.theme.textFieldColors
 
 /**
- * «Рецепт» — the recipe detail screen: the ingredient list whose amounts the
- * user can recalculate, the description and the reset button.
+ * «Рецепт» — экран рецепта: список ингредиентов, граммовки которого
+ * пользователь может пересчитать, описание и кнопка сброса.
  *
- * Recalculation is a *view* concern, not a data one:
+ * Пересчёт — забота *вида*, а не данных:
  *
- *  - tapping an ingredient's amount opens a dialog to type a new value; the
- *    whole recipe is then recalculated proportionally (the same ratio for every
- *    row) and the edited row gets a pencil on the left;
- *  - every row has a checkbox — an ingredient the user has already put in the
- *    dish is ticked and struck through;
- *  - «Сброс» is disabled while nothing is changed, and, once pressed, asks for
- *    confirmation and puts the original amounts back.
+ *  - тап по граммовке ингредиента открывает диалог ввода нового значения; дальше
+ *    пересчитывается весь рецепт пропорционально (одно и то же отношение для всех
+ *    строк), а у изменённой строки слева появляется карандаш;
+ *  - у каждой строки есть чекбокс — ингредиент, который пользователь уже положил
+ *    в блюдо, отмечен и зачёркнут;
+ *  - «Сброс» неактивен, пока ничего не изменено, а при нажатии спрашивает
+ *    подтверждение и возвращает исходные граммовки.
  *
- * [recipe] is the base recipe as stored; nothing is written back. The edits
- * live in this screen's back-stack entry, so leaving it drops them.
+ * [recipe] — базовый рецепт как он хранится; обратно ничего не пишется. Правки
+ * живут в записи back-stack этого экрана, так что уход с него их теряет.
  *
- * The three icons on the right of the header are the recipe's own actions:
- * delete (asks for confirmation first), edit and share. Edit and share are
- * placeholders for now — they call [onEditClick] / [onShareClick], which the
- * app wires up when those screens exist.
+ * Три иконки справа в шапке — собственные действия рецепта: удалить (сначала
+ * спрашивает подтверждение), редактировать и поделиться. Редактирование и
+ * «поделиться» пока заглушки — они вызывают [onEditClick] / [onShareClick],
+ * которые приложение подключит, когда появятся те экраны.
  */
 @Composable
 fun RecipeDetailScreen(
@@ -99,14 +97,16 @@ fun RecipeDetailScreen(
     onBackClick: () -> Unit = {},
     onDeleteRecipe: () -> Unit = {},
     onEditClick: () -> Unit = {},
+    onCopyClick: () -> Unit = {},
     onShareClick: () -> Unit = {},
 ) {
-    // All edits are local to the screen: the base is read-only here.
+    // Все правки локальны для экрана: база здесь только на чтение.
     var state by remember(recipe.id) { mutableStateOf(RecipeState()) }
     var editingIndex by remember(recipe.id) { mutableStateOf<Int?>(null) }
     var readingIndex by remember(recipe.id) { mutableStateOf<Int?>(null) }
-    var confirmReset by remember(recipe.id) { mutableStateOf(false) }
+    var confirmReset by remember(recipe.id) { mutableStateOf(value = false) }
     var deleteStep by remember(recipe.id) { mutableStateOf(DeleteStep.None) }
+    var confirmCopy by remember(recipe.id) { mutableStateOf(value = false) }
 
     Scaffold(
         modifier = modifier,
@@ -120,15 +120,9 @@ fun RecipeDetailScreen(
                 onBackClick = onBackClick,
                 note = if (state.isScaled) "пересчитан" else null,
                 actions = {
-                    // The recipe's own actions, right-aligned opposite the name:
-                    // delete first, then edit, then share — the order grows from
-                    // "the most destructive" to "the most harmless".
-                    TopBarGap()
-                    ScTopBarAction(
-                        painter = painterResource(R.drawable.sc_ic_delete),
-                        contentDescription = "Удалить рецепт",
-                        onClick = { deleteStep = DeleteStep.First },
-                    )
+                    // Действия рецепта справа от названия, слева направо:
+                    // редактировать, копировать, шарить, удалить — от самого
+                    // безопасного к самому разрушительному (удаление у края).
                     TopBarGap()
                     ScTopBarAction(
                         painter = painterResource(R.drawable.sc_ic_edit),
@@ -136,19 +130,34 @@ fun RecipeDetailScreen(
                         onClick = onEditClick,
                     )
                     TopBarGap()
+                    // Копия рецепта: форма нового рецепта, заполненная этим,
+                    // с «(копия)» в имени. Спрашиваем подтверждение: копия
+                    // создаёт ещё один рецепт в базе.
+                    ScTopBarAction(
+                        painter = painterResource(R.drawable.sc_ic_copy),
+                        contentDescription = "Копировать рецепт",
+                        onClick = { confirmCopy = true },
+                    )
+                    TopBarGap()
                     ScTopBarAction(
                         painter = painterResource(R.drawable.sc_ic_share),
                         contentDescription = "Поделиться рецептом",
                         onClick = onShareClick,
                     )
+                    TopBarGap()
+                    ScTopBarAction(
+                        painter = painterResource(R.drawable.sc_ic_delete),
+                        contentDescription = "Удалить рецепт",
+                        onClick = { deleteStep = DeleteStep.First },
+                    )
                 },
             )
         },
-        // «Сброс» floats at the bottom right, round, and only exists while
-        // there is something to undo.
+        // «Сброс» плавает внизу справа, круглый, и существует только пока
+        // есть что откатить.
         floatingActionButton = {
             if (state.hasChanges) {
-                ResetFab(onClick = { confirmReset = true })
+                ResetFab { confirmReset = true }
             }
         },
     ) { padding ->
@@ -178,8 +187,8 @@ fun RecipeDetailScreen(
                 )
             }
 
-            // One card for the whole ingredient list: the rows are parts of one
-            // list, not separate objects.
+            // Одна карточка на весь список ингредиентов: строки — части одного
+            // списка, а не отдельные объекты.
             ScCard(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(
@@ -189,9 +198,9 @@ fun RecipeDetailScreen(
                     verticalArrangement = Arrangement.spacedBy(ScDimens.ItemGap),
                 ) {
                     recipe.ingredients.forEachIndexed { index, ingredient ->
-                        // A solid rule between the rows — the same grey the amount
-                        // uses, but a rule rather than a leader: it separates the
-                        // ingredients from each other.
+                        // Сплошная черта между строками — того же серого, что и
+                        // граммовка, но именно черта, а не выноска: она отделяет
+                        // ингредиенты друг от друга.
                         if (index > 0) {
                             IngredientDivider()
                         }
@@ -234,41 +243,36 @@ fun RecipeDetailScreen(
                 }
             }
 
-            // Room for the floating «Сброс»: the list can scroll past the last
-            // row so the FAB never covers it.
+            // Место под плавающий «Сброс»: список может прокрутиться за последнюю
+            // строку, чтобы FAB её никогда не перекрывал.
             Spacer(Modifier.height(ScDimens.FabScrollGap))
         }
     }
 
-    val index = editingIndex
-    if (index != null) {
-        val ingredient = recipe.ingredients.getOrNull(index)
-        if (ingredient != null) {
+    editingIndex?.let { index ->
+        recipe.ingredients.getOrNull(index)?.let { ingredient ->
             AmountDialog(
                 ingredient = ingredient,
                 state = state,
                 onDismiss = { editingIndex = null },
-                onConfirm = { newAmount ->
-                    val factor = scaleFactorFor(ingredient.amount, newAmount)
-                    state = state.copy(
-                        scale = factor,
-                        // Confirming the same number is not an edit: no pencil
-                        // until the amount really differs from the base one.
-                        editedIndex = if (factor == 1.0) null else index,
-                    )
-                    editingIndex = null
-                },
-            )
+            ) { newAmount ->
+                val factor = scaleFactorFor(ingredient.amount, newAmount)
+                state = state.copy(
+                    scale = factor,
+                    // Подтверждение того же числа — не правка: карандаша нет,
+                    // пока граммовка действительно не отличается от базовой.
+                    editedIndex = if (factor == 1.0) null else index,
+                )
+                editingIndex = null
+            }
         }
     }
 
-    // Tapping an ingredient's name opens it in full: the row cuts it with an
-    // ellipsis, and sometimes the whole name has to be readable.
-    val readIndex = readingIndex
-    if (readIndex != null) {
-        val ingredient = recipe.ingredients.getOrNull(readIndex)
-        if (ingredient != null) {
-            NameDialog(name = ingredient.name, onDismiss = { readingIndex = null })
+    // Тап по имени ингредиента открывает его целиком: строка режет его
+    // многоточием, а иногда имя нужно прочитать полностью.
+    readingIndex?.let { readIndex ->
+        recipe.ingredients.getOrNull(readIndex)?.let { ingredient ->
+            NameDialog(name = ingredient.name) { readingIndex = null }
         }
     }
 
@@ -289,9 +293,9 @@ fun RecipeDetailScreen(
         }
     }
 
-    // Deleting is not undoable and takes the recipe out of the base file, so
-    // it asks twice: the first dialog names the recipe, the second repeats the
-    // question («Точно удалить?») so a stray tap on «Удалить» cannot drop it.
+    // Удаление необратимо и убирает рецепт из файла базы, поэтому оно
+    // спрашивает дважды: первый диалог называет рецепт, второй повторяет
+    // вопрос («Точно удалить?»), чтобы случайный тап по «Удалить» не мог его уронить.
     when (deleteStep) {
         DeleteStep.None -> Unit
         DeleteStep.First -> ScDialog(onDismissRequest = { deleteStep = DeleteStep.None }) {
@@ -301,7 +305,7 @@ fun RecipeDetailScreen(
                 style = DialogBody,
             )
             DialogButtons(
-                // Does not delete: moves on to the second, final question.
+                // Не удаляет: переходит ко второму, окончательному вопросу.
                 confirm = "Удалить" to { deleteStep = DeleteStep.Second },
                 dismiss = "Отмена" to { deleteStep = DeleteStep.None },
             )
@@ -321,25 +325,44 @@ fun RecipeDetailScreen(
             )
         }
     }
+
+    // Копирование тоже спрашивает: пользователь попадает в редактор нового
+    // рецепта, и в базе может появиться ещё один.
+    if (confirmCopy) {
+        ScDialog(onDismissRequest = { confirmCopy = false }) {
+            DialogText("Копировать рецепт?", style = DialogTitle)
+            DialogText(
+                "Будет создана копия «${recipe.title}» — она откроется в редакторе новым рецептом.",
+                style = DialogBody,
+            )
+            DialogButtons(
+                confirm = "Копировать" to {
+                    confirmCopy = false
+                    onCopyClick()
+                },
+                dismiss = "Отмена" to { confirmCopy = false },
+            )
+        }
+    }
 }
 
 /**
- * How far the delete confirmation has got: the first question names the
- * recipe, the second one repeats it in a plain «Точно удалить?». Both dialogs
- * are dismissed by [DeleteStep.None].
+ * Насколько далеко зашло подтверждение удаления: первый вопрос называет рецепт,
+ * второй повторяет его простым «Точно удалить?». Оба диалога закрываются
+ * через [DeleteStep.None].
  */
 private enum class DeleteStep { None, First, Second }
 
 /**
- * The air between two actions on the right of the top bar: the first gap also
- * separates the actions from the bar's right edge.
+ * Воздух между двумя действиями справа в шапке: первый зазор заодно
+ * отделяет действия от правого края шапки.
  */
 @Composable
 private fun TopBarGap() {
     Spacer(Modifier.width(ScDimens.TopBarActionGap))
 }
 
-/** The title of a dialog: the screen title's size and weight. */
+/** Заголовок диалога: размер и насыщенность заголовка экрана. */
 private val DialogTitle: TextStyle
     @Composable @ReadOnlyComposable get() = ScText.screenTitle
 
@@ -347,25 +370,25 @@ private val DialogTitle: TextStyle
 private val DialogBody: TextStyle
     @Composable @ReadOnlyComposable get() = ScText.main
 
-/** Dialog buttons: своя роль «Кнопки» — параметры как у «Позиций». */
+/** Кнопки диалога: своя роль «Кнопки» — параметры как у «Позиций». */
 private val DialogAction: TextStyle
     @Composable @ReadOnlyComposable get() = ScText.buttons
 
 /**
- * Dialog buttons are the darkest text on the surface — the M3 default
- * `primary` is a mid-grey that reads as a hint next to the near-black body.
+ * Кнопки диалога — самый тёмный текст на поверхности: M3-шный `primary` по
+ * умолчанию — средний серый, который рядом с почти чёрным телом читается как подсказка.
  */
 private val DialogActionColor: Color
     @Composable @ReadOnlyComposable get() = MaterialTheme.colorScheme.onSurface
 
 /**
- * A dialog in the app's own vocabulary: not an M3 `AlertDialog` but a raised
- * [ScCard] floating over a scrim, with the same radius and elevation as every
- * other card.
+ * Диалог на собственном языке приложения: не M3-шный `AlertDialog`, а приподнятая
+ * [ScCard], плавающая над затемнением, с тем же радиусом и тенью, что у
+ * любой другой карточки.
  *
- * M3's dialog has its own shape (28 dp), its own tonal surface and its own
- * buttons — a second design system inside the app. This one is a card, so it
- * looks like the rest of the screen, and tapping outside or «Отмена» closes it.
+ * У диалога M3 своя форма (28 dp), своя тональная поверхность и свои кнопки -
+ * вторая дизайн-система внутри приложения. Этот — карточка, поэтому выглядит
+ * как остальной экран, а тап снаружи или «Отмена» его закрывает.
  */
 @Composable
 private fun ScDialog(
@@ -391,7 +414,7 @@ private fun ScDialog(
     }
 }
 
-/** One line of a dialog body — the styles are the caller's choice. */
+/** Одна строка тела диалога — стили выбирает вызывающая сторона. */
 @Composable
 private fun DialogText(
     text: String,
@@ -402,14 +425,14 @@ private fun DialogText(
 }
 
 /**
- * The two buttons at the bottom of a dialog, stacked one above the other.
+ * Две кнопки внизу диалога, поставленные одна над другой.
  *
- * They use the same press language as the rest of the app — a raised surface
- * that sinks and turns white while pressed — and take the full width of the
- * dialog, so both are equally easy to hit whatever the label's length is.
+ * Они используют то же поведение нажатия, что и всё приложение, — приподнятая
+ * поверхность, которая проседает и белеет при нажатии — и занимают всю ширину
+ * диалога, чтобы обе были одинаково легко нажимаемыми при любой длине подписи.
  *
- * [confirmEnabled] = false keeps the confirm surface idle and swallows the
- * press, the way a disabled button behaves.
+ * [confirmEnabled] = false оставляет поверхность подтверждения в покое и
+ * проглатывает нажатие, как ведёт себя выключенная кнопка.
  */
 @Composable
 private fun DialogButtons(
@@ -421,8 +444,8 @@ private fun DialogButtons(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(ScDimens.DialogButtonGap),
     ) {
-        // Confirm first: it is the action the dialog is about, the way a
-        // spreadsheet's dialogs put the primary button on top.
+        // Подтверждение первым: это то действие, ради которого диалог и открыт, —
+        // как в диалогах таблиц основная кнопка ставится сверху.
         ScPressSurface(
             onClick = confirm.second,
             enabled = confirmEnabled,
@@ -456,15 +479,15 @@ private fun DialogButtons(
 }
 
 /**
- * «Сброс» as a floating round button in the bottom-right corner.
+ * «Сброс» как плавающая круглая кнопка в правом нижнем углу.
  *
- * It is the same surface as every other control (raised, white when pressed,
- * no ripple) with a circle shape and an icon instead of a word — it appears
- * only when the recipe has been changed.
+ * Это та же поверхность, что и любой другой контрол (приподнятая, белая при
+ * нажатии, без рипла), но с круглой формой и иконкой вместо слова — она появляется
+ * только когда рецепт изменён.
  *
- * The fill is the muted brick accent ([ScFabContainer]) — the only place in
- * the app that is not grey, and the reason it reads as a button that floats
- * over the page rather than as part of the list.
+ * Заливка — приглушённый кирпичный акцент ([ScFabContainer]) — единственное
+ * место в приложении, которое не серое, и причина, по которой кнопка читается как
+ * плавающая над страницей, а не как часть списка.
  */
 @Composable
 private fun ResetFab(onClick: () -> Unit) {
@@ -484,8 +507,8 @@ private fun ResetFab(onClick: () -> Unit) {
 }
 
 /**
- * Shown when the recipe behind a back-stack entry is gone — an import can drop
- * it while the screen is open.
+ * Показывается, когда рецепт за этой записью back-stack исчез — импорт может
+ * убрать его, пока экран открыт.
  */
 @Composable
 fun RecipeNotFoundScreen(
@@ -515,12 +538,12 @@ fun RecipeNotFoundScreen(
 }
 
 /**
- * One ingredient row inside the list card: checkbox (added or not), the name,
- * the dotted rule, the recalculated amount and, for the row the user typed
- * into, a pencil after the name.
+ * Строка ингредиента внутри карточки списка: чекбокс (добавлен или нет), имя,
+ * пунктирная черта, пересчитанная граммовка и, для строки, в которую пользователь
+ * ввёл значение, карандаш после имени.
  *
- * The name, the amount and the unit are one text role — the amount reads as
- * part of the ingredient, not as a caption.
+ * Имя, граммовка и единица — одна текстовая роль: граммовка читается как
+ * часть ингредиента, а не как подпись.
  */
 @Composable
 private fun IngredientRow(
@@ -534,46 +557,46 @@ private fun IngredientRow(
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        // Centred on the row's full height: a two-line name makes the row
-        // taller, and the checkbox, the dotted rule and the amount sit in the
-        // middle of that height rather than riding the last line.
+        // По центру полной высоты строки: имя в две строки делает строку выше, и
+        // чекбокс, пунктирная черта и граммовка сидят в середине этой высоты,
+        // а не прилеплены к последней строке.
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(ScDimens.ItemGap),
     ) {
         CheckBoxButton(checked = isChecked, onClick = onToggleCheck)
 
-        // The name is capped by width and by lines: at most
-        // [ScDimens.IngredientNameMaxWidth] wide, at most
-        // [ScDimens.IngredientNameMaxLines] lines, and ellipsised beyond that —
-        // one long word never pushes the amount out of the card. Tapping the
-        // name opens it in full, since the card cannot show it whole.
+        // Имя ограничено по ширине и по числу строк: не шире
+        // [ScDimens.IngredientNameMaxWidth], не более
+        // [ScDimens.INGREDIENT_NAME_MAX_LINES] строк, а дальше обрезается многоточием —
+        // одно длинное слово никогда не вытолкнет граммовку из карточки. Тап по
+        // имени открывает его целиком, раз уж карточка не может показать его полностью.
         Text(
             text = ingredient.name,
             style = ScText.listPositions,
             color = MaterialTheme.colorScheme.onSurface,
             textDecoration = if (isChecked) TextDecoration.LineThrough else null,
-            maxLines = ScDimens.IngredientNameMaxLines,
+            maxLines = ScDimens.INGREDIENT_NAME_MAX_LINES,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
                 .widthIn(max = ScDimens.IngredientNameMaxWidth)
                 .scPressArea(onClick = onNameClick),
         )
 
-        // The pencil follows the name it belongs to, so the eye reads
-        // «name ✎  400 г» — no leader dots: the rows are separated by a rule
-        // now, and the amount is pinned to the right edge by the spacer below.
+        // Карандаш идёт за именем, которому принадлежит, чтобы глаз читал
+        // «имя ✎  400 г» — без выносок точками: строки теперь разделяет черта,
+        // а граммовку прижимает к правому краю спейсер ниже.
         if (isEdited) {
             Icon(
                 painter = painterResource(R.drawable.sc_ic_edit),
                 contentDescription = "Граммовка изменена",
-                // The same brick as the floating «Сброс»: both are the app's
-                // "something was changed here" marks.
+                // Тот же кирпич, что у плавающего «Сброса»: оба — отметки
+                // «здесь что-то изменили» в приложении.
                 tint = ScFabContainer,
                 modifier = Modifier.size(ScDimens.DetailIconSize),
             )
         }
 
-        // Pushes the amount to the right edge of the card.
+        // Прижимает граммовку к правому краю карточки.
         Spacer(Modifier.weight(1f))
 
         Text(
@@ -587,13 +610,13 @@ private fun IngredientRow(
 }
 
 /**
- * The rule between two ingredient rows.
+ * Черта между двумя строками ингредиентов.
  *
- * A dotted rule: short dashes with a gap as long as a dash, the same colour as
- * the amount text it sits between.
+ * Пунктирная черта: короткие штрихи с пробелом длиной в штрих, того же цвета,
+ * что и текст граммовки, между которым она сидит.
  *
- * The line is inset from both ends by [ScDimens.IngredientDividerStart] and
- * [ScDimens.IngredientDividerEnd] — change those two tokens to move it.
+ * Линия отступает от обоих концов на [ScDimens.IngredientDividerStart] и
+ * [ScDimens.IngredientDividerEnd] — поменяйте эти два токена, чтобы её сдвинуть.
  */
 @Composable
 private fun IngredientDivider() {
@@ -605,7 +628,7 @@ private fun IngredientDivider() {
             .drawBehind {
                 val dash = ScDimens.IngredientDividerDash.toPx()
                 val gap = ScDimens.IngredientDividerGap.toPx()
-                // Where the rule starts (left) and where it has to stop (right).
+                // Где черта начинается (слева) и где она должна закончиться (справа).
                 val from = ScDimens.IngredientDividerStart.toPx()
                 val to = size.width - ScDimens.IngredientDividerEnd.toPx()
                 val y = size.height / 2f
@@ -624,13 +647,13 @@ private fun IngredientDivider() {
 }
 
 /**
- * Square checkbox in the app's press language: white when ticked.
+ * Квадратный чекбокс в языке нажатия приложения: белый, когда отмечен.
  *
- * The tick is not the stock Material icon — that one is a hairline stroke and
- * disappears next to the bold ingredient text. It is drawn here as a polyline
- * with a stroke width of its own, so it reads as bold as the row it belongs
- * to. The two arms are given in fractions of the box, so the tick scales with
- * [ScDimens.DetailIconSize].
+ * Галочка — не стандартная иконка Material: у той штрих волосяной и теряется рядом
+ * с жирным текстом ингредиента. Здесь она нарисована полилинией со своей
+ * толщиной штриха, поэтому читается такой же жирной, как и строка, к которой
+ * она относится. Два плеча заданы долями от бокса, так что галочка
+ * масштабируется вместе с [ScDimens.DetailIconSize].
  */
 @Composable
 private fun CheckBoxButton(checked: Boolean, onClick: () -> Unit) {
@@ -645,7 +668,7 @@ private fun CheckBoxButton(checked: Boolean, onClick: () -> Unit) {
             Canvas(
                 modifier = Modifier
                     .size(ScDimens.DetailIconSize)
-                    // The tick is content: say it so screen readers announce it.
+                    // Галочка — это контент: скажем об этом, чтобы скринридеры о неё объявили.
                     .semantics { contentDescription = "Добавлено" },
             ) {
                 val w = size.width
@@ -672,18 +695,18 @@ private fun CheckBoxButton(checked: Boolean, onClick: () -> Unit) {
                 )
             }
         } else {
-            // An empty box keeps the same size as a ticked one.
+            // Пустой бокс сохраняет тот же размер, что и отмеченный.
             Spacer(Modifier.size(ScDimens.DetailIconSize))
         }
     }
 }
 
 /**
- * Shows an ingredient's name in full.
+ * Показывает имя ингредиента целиком.
  *
- * A recipe row cuts a long name with an ellipsis, so there has to be a way to
- * read it whole. This is not a form and not a question — just the name, so it
- * has no buttons: a tap outside of it closes it.
+ * Строка рецепта режет длинное имя многоточием, поэтому должен быть способ
+ * прочитать его полностью. Это не форма и не вопрос — только имя, поэтому
+ * кнопок здесь нет: тап снаружи его закрывает.
  */
 @Composable
 private fun NameDialog(name: String, onDismiss: () -> Unit) {
@@ -693,8 +716,8 @@ private fun NameDialog(name: String, onDismiss: () -> Unit) {
 }
 
 /**
- * Asks for the new amount of one ingredient and shows what the recipe has
- * right now, so the user edits from a known value.
+ * Спрашивает новую граммовку одного ингредиента и показывает, что в рецепте
+ * сейчас, чтобы пользователь правил от известного значения.
  */
 @Composable
 private fun AmountDialog(
@@ -706,12 +729,12 @@ private fun AmountDialog(
     var text by remember(ingredient) {
         mutableStateOf(formatAmount(ingredient.amount))
     }
-    // The field is pre-filled with the current amount, but the moment the user
-    // taps it the number goes away — so typing a new weight starts from an
-    // empty field instead of having to delete the old value first.
-    var hadFocus by remember(ingredient) { mutableStateOf(false) }
+    // Поле предзаполнено текущей граммовкой, но как только пользователь по нему
+    // тапнет — число исчезает, чтобы набор нового веса начинался с пустого
+    // поля, а не с удаления старого значения.
+    var hadFocus by remember(ingredient) { mutableStateOf(value = false) }
     val parsed = text.replace(',', '.').trim().toDoubleOrNull()
-    val valid = parsed != null && parsed > 0.0
+    val valid = (parsed != null) && (parsed > 0.0)
 
     ScDialog(onDismissRequest = onDismiss) {
         DialogText(ingredient.name, style = DialogTitle)
@@ -725,17 +748,13 @@ private fun AmountDialog(
             style = DialogBody,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        OutlinedTextField(
+        ScTextField(
             value = text,
-            // The field takes only what a weight can be: digits, at most four of
-            // them, one decimal digit, no sign.
+            // Поле принимает только то, чем может быть вес: цифры, не больше четырёх,
+            // один десятичный знак, без знака.
             onValueChange = { text = filterAmountInput(text, it) },
-            singleLine = true,
             textStyle = DialogBody,
-            shape = RoundedCornerShape(ScDimens.InputFieldRadius),
-            colors = textFieldColors(),
-            // Без проверки орфографии: см. ScKeyboardOptions.
-            keyboardOptions = ScKeyboardOptions.copy(keyboardType = KeyboardType.Decimal),
+            keyboardType = KeyboardType.Decimal,
             modifier = Modifier
                 .fillMaxWidth()
                 .onFocusChanged { focusState ->
@@ -745,7 +764,7 @@ private fun AmountDialog(
                     }
                 },
         )
-        // The confirm button is dead while the number is not a number.
+        // Кнопка подтверждения мертва, пока число не число.
         DialogButtons(
             confirm = "Пересчитать" to {
                 parsed?.takeIf { valid }?.let(onConfirm)

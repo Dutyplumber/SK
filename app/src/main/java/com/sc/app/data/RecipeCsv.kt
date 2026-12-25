@@ -9,23 +9,23 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * CSV codec for the external recipe base.
+ * CSV-кодек для внешней базы рецептов.
  *
- * Format: a header row with human-readable Russian column names, then one row
- * per *ingredient*.
+ * Формат: строка заголовков с человекочитаемыми русскими названиями колонок,
+ * дальше по одной строке на *ингредиент*.
  *
- * A recipe's own fields (title, category, description) are written **once** — on
- * the row of its first ingredient. Rows of the following ingredients leave those
- * cells empty, so the file never repeats the description N times. This is the
- * classic "fill down" spreadsheet convention: every reader that understands it
- * scrolls the empty cells up to the last value; the codec does the same in
- * [decode].
+ * Собственные поля рецепта (название, категория, описание) пишутся **один раз** —
+ * в строке его первого ингредиента. Строки следующих ингредиентов оставляют эти
+ * ячейки пустыми, так что описание не повторяется в файле N раз. Это классическое
+ * табличное соглашение «fill down»: любой читатель, который его понимает,
+ * поднимает пустые ячейки вверх до последнего значения; кодек делает то же самое
+ * в [decode].
  *
- * The result is still a plain table — editable in Excel, readable in a text
- * editor — without the repetition.
+ * В результате получается всё та же плоская таблица — правится в Excel, читается
+ * в текстовом редакторе — но без повторов.
  *
- * Written as pure functions with no Android dependencies so the whole codec is
- * unit-testable on the JVM.
+ * Написано чистыми функциями без зависимостей от Android, чтобы весь кодек
+ * прогонялся юнит-тестами на JVM.
  */
 object RecipeCsv {
 
@@ -37,15 +37,16 @@ object RecipeCsv {
     const val COL_DESCRIPTION = "Описание рецепта"
 
     /**
-     * Suggested file name shown by the system "save as" dialog.
+     * Предлагаемое имя файла в системном диалоге «сохранить как».
      *
-     * No date in it: the export remembers the document the user picked and
-     * overwrites that same file on later exports (see `App`), so a stable name
-     * is what keeps one file instead of one per save.
+     * Без даты: выгрузка запоминает документ, который выбрал пользователь, и при
+     * следующих выгрузках перезаписывает именно его (см. `App`), так что именно
+     * постоянное имя позволяет держать один файл, а не по файлу на каждое
+     * сохранение.
      */
     const val EXPORT_FILE_NAME = "sc_base.csv"
 
-    /** Column order in the file. */
+    /** Порядок колонок в файле. */
     val Columns = listOf(
         COL_TITLE,
         COL_CATEGORY,
@@ -55,28 +56,28 @@ object RecipeCsv {
         COL_DESCRIPTION,
     )
 
-    /** Header line as it appears in the file. */
+    /** Строка заголовков в том виде, в каком она лежит в файле. */
     val Header: String = Columns.joinToString(",")
 
     /**
-     * Excel on Windows reads a UTF-8 file as ANSI unless it starts with a BOM,
-     * which turns Cyrillic into mojibake. The BOM is invisible everywhere else.
+     * Excel под Windows читает UTF-8 как ANSI, если файл не начинается с BOM,
+     * и кириллица превращается в кракозябры. В остальных местах BOM не виден.
      */
     private const val BOM = "\uFEFF"
 
-    /** RFC 4180 line separator — what Excel produces and expects. */
+    /** Разделитель строк по RFC 4180 — то, что Excel сам пишет и ожидает. */
     private const val EOL = "\r\n"
 
-    /** Thrown when the file cannot be read as a recipe base. */
+    /** Бросается, когда файл не читается как база рецептов. */
     class FormatException(message: String) : Exception(message)
 
     // ---------------------------------------------------------------- encode
 
     /**
-     * Serialises [recipes] into the file contents (BOM + header + rows).
+     * Сериализует [recipes] в содержимое файла (BOM + заголовок + строки).
      *
-     * Recipe fields appear only on the row of the recipe's first ingredient;
-     * the rest of its rows carry the ingredient columns only.
+     * Поля рецепта попадают только в строку его первого ингредиента; остальные
+     * его строки несут лишь колонки ингредиента.
      */
     fun encode(recipes: List<Recipe>): String {
         val out = StringBuilder(BOM)
@@ -103,7 +104,7 @@ object RecipeCsv {
         return out.toString()
     }
 
-    /** "250.0" → "250", "2.5" → "2,5" — the way a cook writes it down. */
+    /** "250.0" → "250", "2.5" → "2,5" — так, как записал бы повар. */
     private fun formatAmount(amount: Double): String =
         if (amount == amount.roundToInt().toDouble()) {
             amount.roundToInt().toString()
@@ -111,7 +112,7 @@ object RecipeCsv {
             String.format(Locale.US, "%.3f", amount).trimEnd('0').trimEnd('.')
         }
 
-    /** Quotes a field only when it needs it (comma, quote, newline). */
+    /** Берёт поле в кавычки только когда это нужно (запятая, кавычка, перевод строки). */
     private fun escape(value: String): String {
         val needsQuotes = value.any { it == ',' || it == '"' || it == '\n' || it == '\r' }
         return if (needsQuotes) "\"" + value.replace("\"", "\"\"") + "\"" else value
@@ -120,15 +121,16 @@ object RecipeCsv {
     // ---------------------------------------------------------------- decode
 
     /**
-     * Parses the file contents into recipes.
+     * Разбирает содержимое файла в рецепты.
      *
-     * Empty recipe cells inherit the value of the row above ("fill down"): the
-     * exporter writes the title/category/description only once per recipe, and
-     * this is the other half of that convention. A row with a title starts a new
-     * recipe, so a file where every row repeats the title still parses.
+     * Пустые ячейки рецепта наследуют значение строки выше ("fill down"):
+     * экспортёр пишет название/категорию/описание один раз на рецепт, и это
+     * вторая половина того же соглашения. Строка с названием начинает новый
+     * рецепт, так что файл, где название повторяется в каждой строке, тоже
+     * разберётся.
      *
-     * Ingredients keep the order they have in the file. Throws [FormatException]
-     * with a message that can be shown to the user as is.
+     * Ингредиенты сохраняют порядок, в котором идут в файле. Бросает
+     * [FormatException] с сообщением, которое можно показать пользователю как есть.
      */
     fun decode(text: String): List<Recipe> {
         val rows = parseRows(text.removePrefix(BOM))
@@ -145,13 +147,13 @@ object RecipeCsv {
         }
 
         val recipes = LinkedHashMap<String, Recipe>()
-        // Values inherited by the rows whose recipe cells are left empty.
+        // Значения, которые наследуют строки с пустыми ячейками рецепта.
         var carriedTitle = ""
         var carriedCategory = ""
         var carriedDescription = ""
 
         rows.drop(1).forEachIndexed { rowIndex, row ->
-            val line = rowIndex + 2 // 1-based, header is line 1
+            val line = rowIndex + 2 // нумерация с 1, заголовок — строка 1
             fun cell(column: String): String = row.getOrNull(index.getValue(column)).orEmpty().trim()
 
             val title = cell(COL_TITLE).ifEmpty { carriedTitle }
@@ -207,8 +209,8 @@ object RecipeCsv {
     }
 
     /**
-     * Splits CSV text into rows of fields, honouring quoted fields that contain
-     * commas, doubled quotes and line breaks (RFC 4180).
+     * Разбивает CSV-текст на строки полей, учитывая взятые в кавычки поля с
+     * запятыми, удвоенными кавычками и переводами строк (RFC 4180).
      */
     private fun parseRows(text: String): List<List<String>> {
         val rows = mutableListOf<List<String>>()
@@ -246,7 +248,7 @@ object RecipeCsv {
             }
             i++
         }
-        // A trailing newline leaves an empty field/row behind — drop it.
+        // Завершающий перевод строки оставляет пустое поле/строку — выбрасываем их.
         if (field.isNotEmpty() || row.isNotEmpty()) endRow()
         return rows
     }

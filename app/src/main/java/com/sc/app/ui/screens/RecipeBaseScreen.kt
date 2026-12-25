@@ -13,9 +13,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,6 +27,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.tooling.preview.Preview
 import com.sc.app.R
 import com.sc.app.ui.components.ScListItem
+import com.sc.app.ui.components.ScTextField
 import com.sc.app.ui.components.ScTopAppBar
 import com.sc.app.ui.components.ScTopBarAction
 import com.sc.app.ui.model.AllCategories
@@ -38,22 +37,20 @@ import com.sc.app.ui.theme.ScDimens
 import com.sc.app.ui.theme.ScPressLabel
 import com.sc.app.ui.theme.ScPressSurface
 import com.sc.app.ui.theme.ScText
-import com.sc.app.ui.theme.ScKeyboardOptions
 import com.sc.app.ui.theme.ScTheme
-import com.sc.app.ui.theme.textFieldColors
 
 /**
- * «База рецептов» — the app's main screen.
+ * «База рецептов» — главный экран приложения.
  *
- * Layout: raised top bar with a hamburger, a search field, a horizontal row of
- * category chips, and the recipe list. Both the text query and the category
- * filter the list.
+ * Раскладка: приподнятая шапка с гамбургером, поле поиска, горизонтальный ряд
+ * чипов категорий и список рецептов. Список фильтруют и текст запроса,
+ * и категория.
  *
- * [recipes] is the loaded base (see `RecipeRepository`): the screen itself
- * knows nothing about storage, which keeps the preview and the screen honest.
+ * [recipes] — загруженная база (см. `RecipeRepository`): сам экран ничего не
+ * знает о хранилище, поэтому и превью, и экран остаются честными.
  *
- * Every spacing value comes from [ScDimens] and every row from [ScListItem], so
- * the screen matches the rest of the app without hard-coded numbers.
+ * Каждый отступ берётся из [ScDimens], а каждая строка — из [ScListItem], так
+ * что экран совпадает с остальным приложением без зашитых чисел.
  */
 @Composable
 fun RecipeBaseScreen(
@@ -66,7 +63,7 @@ fun RecipeBaseScreen(
     var query by remember { mutableStateOf("") }
     var category by remember { mutableStateOf(AllCategories) }
 
-    // «Все» is the first chip and means "no category filter".
+    // «Все» — первый чип и означает «без фильтра по категории».
     val categories = remember { listOf(AllCategories) + RecipeCategories }
 
     val visible = remember(recipes, query, category) {
@@ -107,20 +104,14 @@ fun RecipeBaseScreen(
         ) {
             Spacer(Modifier.height(ScDimens.TopGap))
 
-            // Search — «поиск по вводу»
-            val searchShape = RoundedCornerShape(ScDimens.InputFieldRadius)
-            OutlinedTextField(
+            // Поиск — «поиск по вводу»
+            ScTextField(
                 value = query,
                 onValueChange = { query = it },
-                // The typed text uses the item title role — one step bigger than
-                // the placeholder, so what the user has entered reads first.
+                // Набранный текст использует роль названия строки — на ступень
+                // крупнее плейсхолдера, чтобы введённое читалось первым.
                 textStyle = ScText.listPositions,
-                placeholder = { Text("название или категория", style = ScText.main) },
-                singleLine = true,
-                shape = searchShape,
-                colors = textFieldColors(),
-                // Без проверки орфографии: см. ScKeyboardOptions.
-                keyboardOptions = ScKeyboardOptions,
+                placeholder = "название или категория",
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = ScDimens.ScreenPadding),
@@ -128,10 +119,10 @@ fun RecipeBaseScreen(
 
             Spacer(Modifier.height(ScDimens.SectionGap))
 
-            // Categories — «поиск по категориям».
-            // The row scrolls edge-to-edge, so it needs its own leading pad:
-            // a scrolling container ignores the Column's horizontal padding, and
-            // without this the first chip is clipped by the screen edge.
+            // Категории — «поиск по категориям».
+            // Ряд скроллится от края до края, поэтому ему нужен свой отступ
+            // слева: скроллящийся контейнер игнорирует горизонтальный padding
+            // Column, и без этого первый чип срезался бы краем экрана.
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -140,9 +131,9 @@ fun RecipeBaseScreen(
                 horizontalArrangement = Arrangement.spacedBy(ScDimens.ItemGap),
             ) {
                 categories.forEach { name ->
-                    // Same press language as every other surface in the app:
-                    // the shadow sinks and the fill turns white, no ripple.
-                    // A selected chip is white for the same reason.
+                    // То же поведение нажатия, что у всех поверхностей в приложении:
+                    // тень проседает, заливка белеет, без рипла.
+                    // Выбранный чип белый по той же причине.
                     ScPressSurface(
                         selected = name == category,
                         onClick = { category = name },
@@ -174,8 +165,8 @@ fun RecipeBaseScreen(
                     items(visible, key = { it.id }) { recipe ->
                         ScListItem(
                             title = recipe.title,
-                            // Tapping a row opens the recipe; the screen does
-                            // not know how that navigation happens.
+                            // Тап по строке открывает рецепт; экран не знает,
+                            // как именно происходит эта навигация.
                             onClick = { onRecipeClick(recipe) },
                         )
                     }

@@ -13,6 +13,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextLayoutResult
@@ -37,6 +38,11 @@ import kotlinx.coroutines.launch
  * [layout] — `TextLayoutResult` поля (получаем из `onTextLayout`), [selection] —
  * позиция курсора. [correction] — отступ вокруг курсора (запас под строку и
  * панель), [bottomInset] — сколько снизу закрывает клавиатура.
+ *
+ * [focused] — особенно важно: пока поле **не** в фокусе, оно не должно крутить
+ * экран к себе. Без этого, когда фокус уходит в другое поле, клавиатура
+ * меняет [bottomInset] → эффект перезапускается → просит показать курсор
+ * описания, хотя пользователь уже в другом поле.
  */
 @Composable
 fun Modifier.scBringCursorIntoView(
@@ -44,12 +50,16 @@ fun Modifier.scBringCursorIntoView(
     selection: TextRange,
     correction: Float = ScCursorGap,
     bottomInset: Float = 0f,
+    focused: Boolean = true,
 ): Modifier {
     val requester = remember { BringIntoViewRequester() }
     val scope = rememberCoroutineScope()
 
-    LaunchedEffect(layout, selection, bottomInset) {
+    LaunchedEffect(layout, selection, bottomInset, focused) {
         val layoutResult = layout ?: return@LaunchedEffect
+        // Поле не в фокусе — не трогаем скролл: экран крутит то поле, где
+        // пользователь реально набирает.
+        if (!focused) return@LaunchedEffect
         // Даём компоновке устояться: курсор и клавиатура меняются по кадрам.
         delay(ScCursorSettleMillis)
 
@@ -68,6 +78,27 @@ fun Modifier.scBringCursorIntoView(
     }
 
     return this.bringIntoViewRequester(requester)
+}
+
+/**
+ * Показывает поле, когда в него встаёт фокус: однострочные поля
+ * (`OutlinedTextField`) своего автодоскролла к курсору не имеют — когда
+ * поле с краю экрана получает фокус, клавиатура его закрывает.
+ *
+ * Работает через тот же [BringIntoViewRequester], что и
+ * [scBringCursorIntoView]: скролл-контейнер (`verticalScroll`) сам решит, куда
+ * ехать, чтобы прямоугольник поля попал в кадр.
+ */
+@Composable
+fun Modifier.scBringIntoViewOnFocus(): Modifier {
+    val requester = remember { BringIntoViewRequester() }
+    val scope = rememberCoroutineScope()
+
+    return this
+        .onFocusChanged { state ->
+            if (state.isFocused) scope.launch { requester.bringIntoView() }
+        }
+        .bringIntoViewRequester(requester)
 }
 
 /** Запас вокруг курсора: строка подписи + немного воздуха. */

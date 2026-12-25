@@ -8,9 +8,9 @@ import androidx.activity.enableEdgeToEdge
 import com.sc.app.ui.App
 
 /**
- * The status bar is always dark grey with light icons: the app is light-only
- * and the top of the screen is a near-white gradient, so a translucent strip
- * would either be invisible or unreadable depending on the background.
+ * Статус-бар всегда тёмно-серый со светлыми иконками: приложение только светлое,
+ * а верх экрана — почти белый градиент, так что полупрозрачная полоса была бы
+ * либо невидимой, либо нечитаемой — смотря по фону.
  */
 private const val StatusBarColor = 0xFF3A3A3A.toInt()
 
@@ -18,7 +18,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
-            // `dark` = dark bar background -> light (white) status bar icons.
+            // `dark` = тёмный фон полосы -> светлые (белые) иконки статус-бара.
             statusBarStyle = SystemBarStyle.dark(StatusBarColor),
         )
         setContent {

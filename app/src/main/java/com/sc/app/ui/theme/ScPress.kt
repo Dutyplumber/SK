@@ -20,34 +20,35 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.semantics.Role
 
 /**
- * The app's one and only press feedback, shared by every tappable thing that
- * is not a [ScCard] — chips, buttons, and anything added later:
+ * Единственный отклик на нажатие в приложении, общий для всего нажимаемого,
+ * что не является [ScCard] — чипы, кнопки и всё, что добавится позже:
  *
- *  - a surface *sinks*: the shadow drops from [ScElevationRaised] to
+ *  - поверхность *тонет*: тень падает с [ScElevationRaised] до
  *    [ScElevationPressed];
- *  - it turns **white** while the finger is down — [ScPressedContainer], the
- *    same tone a selected chip uses;
- *  - there is no ripple and no press layer, so a label never gets washed out
- *    by an overlay while it is held.
+ *  - пока палец зажат, она становится **белой** — [ScPressedContainer],
+ *    тот же тон, что у выбранного чипа;
+ *  - ряби и слоя нажатия нет, поэтому подпись никогда не вымывается
+ *    оверлеем, пока её держат.
  *
- * [selected] forces the white fill for the "current choice" state, so selected
- * and pressed share one tone and the user never has to tell them apart.
+ * [selected] насильно включает белую заливку для состояния «текущий выбор»,
+ * чтобы выбранное и нажатое делили один тон и пользователю не приходилось их
+ * различать.
  *
- * Use this instead of `ElevatedButton` / `FilterChip` when a control's press
- * look matters: the M3 components bring their own elevation and indication
- * machinery, which is what made the chips behave differently from the cards.
+ * Используйте это вместо `ElevatedButton` / `FilterChip`, когда важен вид
+ * нажатия: M3-компоненты приносят свою машинерию высот и индикации — именно
+ * из-за неё чипы вели себя иначе, чем карточки.
  *
- * [contentPadding] is the space from the label to the control's edge. It is
- * applied *inside* the surface, so a chip grows around its label without
- * eating into the gap between siblings ([ScDimens.ItemGap]): the gap between
- * two chips is always exactly that token, whatever the padding.
+ * [contentPadding] — расстояние от подписи до края элемента. Оно применяется
+ * *внутри* поверхности, поэтому чип растёт вокруг подписи, не съедая зазор
+ * между соседями ([ScDimens.ItemGap]): зазор между двумя чипами всегда ровно
+ * этот токен, каким бы ни был отступ.
  *
- * [enabled] = false keeps the surface in its idle state and swallows presses:
- * a disabled control must neither light up nor sink.
+ * [enabled] = false держит поверхность в спокойном состоянии и глотает
+ * нажатия: отключённый элемент не должен ни загораться, ни тонуть.
  *
- * [containerColor] overrides the idle fill — the floating «Сброс» button is the
- * one control that is not grey. A pressed surface still turns white: that is
- * the app's "you are touching this" tone.
+ * [containerColor] переопределяет заливку в покое — плавающая кнопка «Сброс»
+ * единственный не серый элемент. Нажатая поверхность всё равно белеет: это
+ * тон приложения «вы это трогаете».
  */
 @Composable
 fun ScPressSurface(
@@ -81,7 +82,7 @@ fun ScPressSurface(
             )
             .clickable(
                 interactionSource = interactionSource,
-                // No ripple: the press is expressed by elevation + fill.
+                // Без ряби: нажатие выражается высотой + заливкой.
                 indication = null,
                 enabled = enabled,
                 role = role,
@@ -95,17 +96,18 @@ fun ScPressSurface(
 }
 
 /**
- * A tappable area *inside* an existing surface (a card): no shadow, no fill,
- * just a larger hit target around a small piece of text.
+ * Нажимаемая область *внутри* уже существующей поверхности (карточки): без тени,
+ * без заливки — только увеличенная цель нажатия вокруг маленького куска текста.
  *
- * The amount of an ingredient lives inside its card, so it cannot have its own
- * surface — this adds only the padding that makes the number easy to hit.
+ * Граммовка ингредиента живёт внутри своей карточки, поэтому своей поверхности
+ * у неё быть не может — здесь добавляются только отступы, чтобы в число было
+ * легко попасть.
  */
 @Composable
 fun Modifier.scPressArea(onClick: () -> Unit): Modifier = this
     .clickable(
         interactionSource = remember { MutableInteractionSource() },
-        // No ripple: the press is expressed by elevation + fill.
+        // Без ряби: нажатие выражается высотой + заливкой.
         indication = null,
         onClick = onClick,
     )
@@ -115,8 +117,8 @@ fun Modifier.scPressArea(onClick: () -> Unit): Modifier = this
     )
 
 /**
- * The text of a chip or a button: onSurface, never tinted by a press layer
- * because there is no press layer.
+ * Текст чипа или кнопки: onSurface, его никогда не подкрашивает слой нажатия,
+ * потому что слоя нажатия нет.
  */
 @Composable
 fun ScPressLabel(text: String) {

@@ -1,7 +1,6 @@
 package com.sc.app.ui.theme
 
 import android.os.Build
-import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
@@ -9,19 +8,19 @@ import androidx.compose.ui.text.font.FontWeight
 import com.sc.app.R
 
 /**
- * Wix Madefor Display bundled into the app (`res/font/wix_madefor_variable.ttf`),
- * so the typeface is available offline, on first frame, and without any system
- * font involved.
+ * Wix Madefor Display, вшитый в приложение (`res/font/wix_madefor_variable.ttf`),
+ * чтобы шрифт был доступен офлайн, с первого кадра и без участия системных
+ * шрифтов.
  *
- * The file is a variable font with a single `wght` axis, 400..800: any weight
- * in that range can be asked for through [FontVariation.weight]. Variable fonts
- * need Android 8 (API 26); on older versions (the app goes down to API 24) the
- * same file is used as a plain static face at its default weight.
+ * Файл — вариативный шрифт с единственной осью `wght`, 400..800: любое
+ * начертание в этом диапазоне можно запросить через [FontVariation.weight].
+ * Вариативные шрифты требуют Android 8 (API 26); на более старых версиях
+ * (приложение спускается до API 24) тот же файл используется как обычное
+ * статическое начертание с начертанием по умолчанию.
  *
- * The Display cut has a large x-height and tight spacing, so at the same weight
- * it reads heavier than body-oriented fonts.
+ * Начертание Display имеет большой x-height и плотный трекинг, поэтому при
+ * том же весе читается тяжелее, чем шрифты для основного текста.
  */
-@OptIn(ExperimentalTextApi::class)
 val WixMadeforFamily: FontFamily =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
         FontFamily(

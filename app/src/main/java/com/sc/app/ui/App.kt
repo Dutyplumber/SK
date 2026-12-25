@@ -23,7 +23,6 @@ import androidx.navigation3.ui.NavDisplay
 import kotlinx.coroutines.launch
 import com.sc.app.data.RecipeCsv
 import com.sc.app.data.RecipeRepository
-import com.sc.app.ui.components.ScDrawerEntries
 import com.sc.app.ui.components.ScNavigationDrawer
 import com.sc.app.ui.components.rememberSkDrawerState
 import com.sc.app.ui.screens.DatabaseStatus
@@ -45,43 +44,44 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** Wire (MIME) type of the recipe base file — CSV, shared with any file app. */
+/** MIME-тип файла базы рецептов — CSV, общий с любым файловым приложением. */
 private const val CSV_MIME = "text/csv"
 
 /**
- * App root: theme, gradient backdrop, drawer and the navigation graph.
+ * Корень приложения: тема, градиентный фон, меню и граф навигации.
  *
- * Navigation is [NavDisplay] from Navigation 3 — the app owns the back stack
- * ([rememberNavBackStack]) and maps each key to content through
- * [entryProvider]. Adding a screen means adding a `@Serializable` key in
- * `screens/Destination.kt`, a branch to the `entryProvider` below, and (if it
- * is reachable from the menu) a drawer entry.
+ * Навигация — это [NavDisplay] из Navigation 3: стек возвратов принадлежит
+ * приложению ([rememberNavBackStack]), а каждый ключ отображается в контент
+ * через [entryProvider]. Добавить экран — значит добавить `@Serializable`-ключ
+ * в `screens/Destination.kt`, ветку в `entryProvider` ниже и (если экран
+ * доступен из меню) пункт меню.
  *
- * `rememberViewModelStoreNavEntryDecorator()` scopes a `ViewModel` to a single
- * back-stack entry, so state is dropped when that entry is popped.
+ * `rememberViewModelStoreNavEntryDecorator()` привязывает `ViewModel` к одной
+ * записи стека, поэтому состояние пропадает при её снятии.
  */
 @Composable
 fun App() {
-    // Settings live in Preferences DataStore, so the chosen text size survives
-    // app restarts and process death. The stored value is the single source of
-    // truth: the UI reads it as a Flow, and the option buttons write to it.
+    // Настройки живут в Preferences DataStore, поэтому выбранный размер текста
+    // переживает перезапуск приложения и смерть процесса. Сохранённое значение —
+    // единственный источник правды: UI читает его как Flow, а кнопки-опции пишут.
     val context = LocalContext.current
     val settings = remember(context) { SettingsRepository(context.applicationContext) }
 
     val textScale by settings.textScale.collectAsState(initial = TextScaleStep.Default)
     val scope = rememberCoroutineScope()
 
-    // The recipe base is a CSV file in the app's private folder; the repository
-    // creates it from the bundled asset on the very first run.
+    // База рецептов — CSV-файл в приватной папке приложения; репозиторий создаёт
+    // его из ассета внутри APK при самом первом запуске.
     val recipesRepository = remember(context) { RecipeRepository(context.applicationContext) }
     val recipes by recipesRepository.recipes.collectAsState()
 
     LaunchedEffect(recipesRepository) { recipesRepository.load() }
 
-    // Last result of an export/import; «Опции» shows it as a pop-up message.
+    // Последний результат выгрузки/загрузки; «Опции» показывают его всплывающим
+    // сообщением.
     //
-    // Wrapped in a status with a fresh id so that the same message repeated
-    // (two exports in a row) is not swallowed by the effect's equality check.
+    // Обёрнут в статус со свежим id, чтобы то же сообщение, сказанное дважды
+    // (две выгрузки подряд), не проглотилось проверкой равенства в эффекте.
     var databaseStatus by remember { mutableStateOf<DatabaseStatus?>(null) }
     var statusId by remember { mutableLongStateOf(0L) }
     val report: (String) -> Unit = { message ->
@@ -89,22 +89,21 @@ fun App() {
         databaseStatus = DatabaseStatus(id = statusId, message = message)
     }
 
-    // When the base was last written out; drives the line under the buttons.
+    // Когда база последний раз записывалась; из этого строится строка под кнопками.
     val lastExportAt by settings.lastExportAt.collectAsState(initial = 0L)
 
-    // The file the user last exported into. Remembered (with a persistable URI
-    // grant taken below) so «Выгрузить базу» overwrites that same file silently
-    // instead of asking for a place again.
+    // Файл, в который пользователь выгружал последний раз. Запоминается (с
+    // persistable-разрешением, которое берём ниже), чтобы «Выгрузить базу» молча
+    // перезаписывала тот же файл, а не спрашивала место снова.
     val exportUri by settings.exportUri.collectAsState(initial = null)
 
-    // The recipe the user looked at last. The start screen's «Рецепт» opens it
-    // directly; the value lives in DataStore, so it survives restarts.
+    // Рецепт, который пользователь смотрел последним. «Рецепт» на старте открывает
+    // его сразу; значение лежит в DataStore, поэтому переживает перезапуск.
     val lastRecipeId by settings.lastRecipeId.collectAsState(initial = null)
-    // A remembered title may be gone (deleted here, or dropped by an import):
-    // then there is nothing to open and «Рецепт» says so instead.
+    // Запомненного рецепта может уже не быть (удалён здесь или снесён загрузкой):
+    // тогда открывать нечего, и «Рецепт» говорит именно об этом.
     val lastRecipe = lastRecipeId?.let { id -> recipes.firstOrNull { it.id == id } }
-
-    // Writes the base into a document the system picker returned.
+    // Пишет базу в документ, который вернул системный выборщик файлов.
     suspend fun writeBaseTo(uri: Uri) {
         val csv = recipesRepository.export()
         context.contentResolver.openOutputStream(uri)?.use { stream ->
@@ -112,9 +111,9 @@ fun App() {
         } ?: error("нет доступа к файлу")
     }
 
-    // Export: the system picker (Files, Drive, …) gives us a Uri to write into,
-    // so the user chooses where the base goes. The suggested name is
-    // `sc_base.csv`; the picked document is remembered for next time.
+    // Выгрузка: системный выборщик (Файлы, Диск, …) даёт Uri для записи, так что
+    // место для базы выбирает пользователь. Предлагаемое имя — `sc_base.csv`;
+    // выбранный документ запоминается на следующий раз.
     val exportLauncher = rememberLauncherForActivityResult(
         PersistableCreateDocument(),
     ) { uri ->
@@ -125,8 +124,8 @@ fun App() {
         scope.launch {
             val result = runCatching {
                 writeBaseTo(uri)
-                // Persist the grant: without it the write permission is gone
-                // after a reboot and the picker would have to be shown again.
+                // Закрепляем разрешение: без него право записи теряется после
+                // перезагрузки и выборщик пришлось бы показывать снова.
                 context.contentResolver.takePersistableUriPermission(
                     uri,
                     Intent.FLAG_GRANT_READ_URI_PERMISSION or
@@ -140,14 +139,13 @@ fun App() {
                         settings.setLastExportAt(System.currentTimeMillis())
                         "База выгружена"
                     },
-                    onFailure = { "Не удалось выгрузить: ${it.message}" },
-                ),
+                ) { "Не удалось выгрузить: ${it.message}" },
             )
         }
     }
 
-    // «Выгрузить базу»: silently overwrite the remembered file, or ask for one
-    // on the very first export.
+    // «Выгрузить базу»: молча перезаписать запомненный файл, а при самой первой
+    // выгрузке — спросить файл.
     val exportDatabase: () -> Unit = {
         val saved = exportUri?.toUri()
         if (saved == null) {
@@ -161,20 +159,19 @@ fun App() {
                             settings.setLastExportAt(System.currentTimeMillis())
                             "База выгружена"
                         },
-                        onFailure = {
-                            // The file is gone (deleted, moved, permission
-                            // revoked) — forget it and let the user pick again.
-                            settings.setExportUri(null)
-                            "Файл недоступен — выберите его заново"
-                        },
-                    ),
+                    ) {
+                        // Файла больше нет (удалён, перенесён, разрешение
+                        // отозвано) — забываем его и даём выбрать заново.
+                        settings.setExportUri(null)
+                        "Файл недоступен — выберите его заново"
+                    },
                 )
             }
         }
     }
 
-    // Import: the picker returns any document the user picks; we read it as
-    // UTF-8 text and merge it into the base.
+    // Загрузка: выборщик возвращает любой выбранный пользователем документ; читаем
+    // его как текст UTF-8 и вливаем в базу.
     val importLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
     ) { uri ->
@@ -193,11 +190,12 @@ fun App() {
                     onSuccess = { csv ->
                         recipesRepository.import(csv).fold(
                             onSuccess = { result ->
-                                // Import merges: recipes not mentioned in the file
-                                // stay in the base, so the message says what the
-                                // file actually contributed.
+                                // Загрузка вливает, а не заменяет: рецепты, которых нет
+                                // в файле, остаются в базе, поэтому сообщение говорит,
+                                // что файл реально добавил.
+                                val untouched = (result.added == 0) && (result.changed == 0)
                                 when {
-                                    result.added == 0 && result.changed == 0 ->
+                                    untouched ->
                                         "База не изменилась: ${result.unchanged} рецептов"
                                     else -> buildString {
                                         append("База загружена")
@@ -206,21 +204,19 @@ fun App() {
                                     }
                                 }
                             },
-                            onFailure = { "Ошибка файла: ${it.message}" },
-                        )
+                        ) { "Ошибка файла: ${it.message}" }
                     },
-                    onFailure = { "Не удалось прочитать файл: ${it.message}" },
-                ),
+                ) { "Не удалось прочитать файл: ${it.message}" },
             )
         }
     }
 
-    // The starting destination of the back stack: the landing screen. Every
-    // other screen is reached through one of its three buttons.
+    // Стартовая точка стека: экран входа. Все остальные экраны достигаются
+    // через одну из его трёх кнопок.
     val backStack = rememberNavBackStack(StartKey)
 
-    // The landing screen's «Рецепт» opens the recipe the user looked at last.
-    // «База рецептов» goes to the base itself.
+    // «Рецепт» на старте открывает рецепт, который смотрели последним.
+    // «База рецептов» ведёт на саму базу.
     val openRecipeBase: () -> Unit = {
         backStack.clear()
         backStack.add(RecipeBaseKey)
@@ -240,11 +236,10 @@ fun App() {
             ScNavigationDrawer(
                 drawerState = drawerState,
                 onEntryClick = { entry ->
-                    // Entries without a parent are sections (drawer
-                    // destinations are peers, not a hierarchy), so they
-                    // replace the whole stack. An entry with [DrawerEntry.under]
-                    // is an action on that screen: it is opened on top of it,
-                    // and back returns there.
+                    // Пункты без родителя — это разделы (пункты меню — соседи,
+                    // а не иерархия), поэтому они заменяют весь стек. Пункт с
+                    // [DrawerEntry.under] — действие над тем экраном: он
+                    // открывается поверх него, и назад возвращает туда.
                     backStack.clear()
                     entry.under?.let { backStack.add(it) }
                     backStack.add(entry.key)
@@ -274,26 +269,75 @@ fun App() {
                                 recipes = recipes,
                                 onMenuClick = openDrawer,
                                 onRecipeClick = { recipe ->
-                                    // Opening a recipe makes it «the last one»:
-                                    // the start screen's «Рецепт» brings it back.
+                                    // Открытый рецепт становится «последним»: «Рецепт»
+                                    // на старте возвращает именно к нему.
                                     scope.launch { settings.setLastRecipeId(recipe.id) }
                                     backStack.add(RecipeDetailKey(recipe.id))
                                 },
+                            ) {
                                 // «Плюс» в шапке базы — новый рецепт: экран
                                 // кладётся поверх базы, назад возвращает к ней.
-                                onAddRecipeClick = { backStack.add(RecipeEditorKey) },
-                            )
+                                backStack.add(RecipeEditorKey())
+                            }
                         }
-                        entry<RecipeEditorKey> {
+                        entry<RecipeEditorKey> { key ->
+                            // Режим правки: id в ключе — название рецепта.
+                            // Если рецепт успели удалить с базы, форма открывается
+                            // как новый рецепт (пустая), а не падает.
+                            val editing = key.recipeId?.let { id ->
+                                recipes.firstOrNull { it.id == id }
+                            }
+                            // Копия: рецепт-исходник из базы. Она открывается как
+                            // новый рецепт (add), а не как правка, поэтому храним
+                            // её отдельно от [editing].
+                            val copying = key.copyOf?.let { id ->
+                                recipes.firstOrNull { it.id == id }
+                            }
+                            // Название занято другим рецептом — редактор уже
+                            // отказал в сохранении; флаг живёт на стеке и
+                            // гасится после показа сообщения.
+                            var nameTaken by remember(key) { mutableStateOf(value = false) }
                             RecipeEditorDestination(
+                                initialRecipe = editing,
+                                copyOfRecipe = copying,
+                                nameTaken = nameTaken,
+                                onNameTakenShown = { nameTaken = false },
                                 onBackClick = { backStack.removeLastOrNull() },
                                 onSave = { recipe ->
-                                    // Новый рецепт пишется в базу сразу и
-                                    // заменяет собой редактор: после сохранения
-                                    // возвращаться в форму незачем.
                                     scope.launch {
-                                        recipesRepository.add(recipe)
-                                        backStack.removeLastOrNull()
+                                        // Новый рецепт пишется в базу сразу; правка
+                                        // обновляет тот же рецепт на месте. Название
+                                        // не изменилось — имя (id) остаётся прежним.
+                                        val saved = if (editing != null) {
+                                            recipesRepository.update(editing.id, recipe)
+                                        } else {
+                                            recipesRepository.add(recipe)
+                                        }
+                                        if (saved) {
+                                            // «Последний открытый» должен указывать на
+                                            // сохранённый рецепт — иначе «Старт» не сможет
+                                            // открыть его кнопкой (а при переименовании
+                                            // старый id пропал бы совсем).
+                                            settings.setLastRecipeId(recipe.id)
+                                            // После сохранения — на экран этого же
+                                            // рецепта: форма закрывается, а на её месте
+                                            // открывается готовый рецепт.
+                                            // Редактор шёл либо поверх «Рецепта» (правка
+                                            // и копия), либо поверх «Базы» (новый
+                                            // рецепт). Правка: снимаем и старый «Рецепт»
+                                            // (id мог измениться). Копия — тоже снимаем
+                                            // исходный рецепт: назад должно вести в базу,
+                                            // а не на чужой рецепт. Итог — [.., База, Рецепт].
+                                            backStack.removeLastOrNull()
+                                            if ((editing != null) || (copying != null)) {
+                                                backStack.removeLastOrNull()
+                                            }
+                                            backStack.add(RecipeDetailKey(recipe.id))
+                                        } else {
+                                            // Отказ — только одно: такое название уже
+                                            // есть у другого рецепта.
+                                            nameTaken = true
+                                        }
                                     }
                                 },
                             )
@@ -302,12 +346,22 @@ fun App() {
                             RecipeDetailDestination(
                                 recipe = recipes.firstOrNull { it.id == key.recipeId },
                                 onBackClick = { backStack.removeLastOrNull() },
-                                // Deleting removes the recipe from the base file,
-                                // then steps back: the detail entry it was opened
-                                // from has nothing left to show. The «last
-                                // recipe» pointer is dropped with it, so the
-                                // start screen shows «Рецепт не выбран» rather
-                                // than a dead id.
+                                // Карандаш в шапке — редактор этого же
+                                // рецепта, положенный поверх него: назад
+                                // возвращает на «Рецепт», уже с новыми данными.
+                                onEditClick = {
+                                    backStack.add(RecipeEditorKey(key.recipeId))
+                                },
+                                // Копировать — редактор нового рецепта, заполненный
+                                // этим; в имени будет «(копия)».
+                                onCopyClick = {
+                                    backStack.add(RecipeEditorKey(copyOf = key.recipeId))
+                                },
+                                // Удаление убирает рецепт из файла базы, а затем
+                                // отступает назад: записи, из которой его открыли,
+                                // больше нечего показывать. Указатель на «последний
+                                // рецепт» сбрасывается вместе с ним, поэтому старт
+                                // показывает «Рецепт не выбран», а не мёртвый id.
                                 onDeleteRecipe = {
                                     scope.launch {
                                         recipesRepository.delete(key.recipeId)
@@ -346,8 +400,8 @@ fun App() {
 }
 
 /**
- * Date + time of the last export, in the same shape the file name would have:
- * "25.12.2026 10:13". Local time — it is the clock the user sees.
+ * Дата и время последней выгрузки, в том же виде, что и в имени файла:
+ * "25.12.2026 10:13". Местное время — это те часы, которые видит пользователь.
  */
 private fun formatMoment(millis: Long): String =
     SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.US).format(Date(millis))

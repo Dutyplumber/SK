@@ -34,19 +34,19 @@ import com.sc.app.ui.theme.ScTheme
 import com.sc.app.ui.theme.TextScaleStep
 
 /**
- * A one-off message from the database buttons.
+ * Разовое сообщение от кнопок базы.
  *
- * [id] makes each event unique: the same text said twice in a row ("База
- * выгружена", then again "База выгружена") has to show twice, and a
- * `LaunchedEffect` keyed by the text alone would swallow the second one.
+ * [id] делает каждое событие уникальным: один и тот же текст дважды подряд
+ * («База выгружена», потом снова «База выгружена») должен показаться дважды,
+ * а `LaunchedEffect`, привязанный только к тексту, проглотил бы второе.
  */
 data class DatabaseStatus(val id: Long, val message: String)
 
 /**
- * «Опции» — app settings.
+ * «Опции» — настройки приложения.
  *
- * Layout follows the recipe base screen: same top bar, same card, same
- * spacing tokens, same raised button style.
+ * Верстка повторяет экран базы рецептов: та же шапка, та же карточка, те же
+ * токены отступов, та же приподнятая кнопка.
  */
 @Composable
 fun OptionsScreen(
@@ -59,11 +59,11 @@ fun OptionsScreen(
     onImportDatabase: () -> Unit = {},
     onMenuClick: () -> Unit = {},
 ) {
-    // Export/import results pop up as a message at the bottom of the screen
-    // instead of leaving a line of text on the card.
+    // Результаты выгрузки/загрузки всплывают сообщением внизу экрана вместо
+    // строки текста на карточке.
     //
-    // Keyed by the event id, not by the text: two exports in a row say the same
-    // thing, and a key that does not change would swallow the second message.
+    // Ключ — id события, а не текст: две выгрузки подряд говорят одно и то же,
+    // и неизменный ключ проглотил бы второе сообщение.
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(databaseStatus?.id) {
         val message = databaseStatus?.message ?: return@LaunchedEffect
@@ -73,9 +73,9 @@ fun OptionsScreen(
     Scaffold(
         modifier = modifier,
         containerColor = Color.Transparent,
-        // A message is a notification, not part of the page: it uses the
-        // app's card look (grey surface, raised shadow) rather than M3's
-        // dark inverse surface, which would be the darkest thing on screen.
+        // Сообщение — уведомление, а не часть страницы: используется вид карточки
+        // приложения (серый фон, приподнятая тень), а не тёмная инверсная
+        // поверхность M3, которая была бы самым тёмным на экране.
         snackbarHost = { SnackbarHost(snackbarHostState, snackbar = { ScSnackbar(it) }) },
         topBar = {
             ScTopAppBar(
@@ -135,11 +135,10 @@ fun OptionsScreen(
 
                     Spacer(Modifier.height(2.dp))
 
-                    // The two database commands are stacked, each one taking
-                    // the full width of the card: they are not a choice between
-                    // two equal options (that row is the text size above), they
-                    // are two separate actions, and a full-width surface is the
-                    // easiest thing to hit.
+                    // Две команды базы стоят друг под другом, каждая на всю ширину
+                    // карточки: это не выбор из двух равных вариантов (такой ряд —
+                    // размер текста выше), а два разных действия, и поверхность
+                    // во всю ширину — самое простое, куда попасть пальцем.
                     Column(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(ScDimens.ItemGap),
@@ -159,8 +158,8 @@ fun OptionsScreen(
                     if (lastExportLabel != null) {
                         Text(
                             text = lastExportLabel,
-                            // The same role as the button label, so the line
-                            // reads as part of the button row, not as fine print.
+                            // Та же роль, что у подписи кнопки, поэтому строка
+                            // читается как часть ряда кнопок, а не мелкий шрифт.
                             style = ScText.main,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -174,8 +173,9 @@ fun OptionsScreen(
 }
 
 /**
- * Card section heading — same role and size as the screen title in the top bar,
- * so a card heading reads as a section of this screen, not as a list item.
+ * Заголовок раздела в карточке — та же роль и размер, что у заголовка экрана
+ * в шапке, поэтому заголовок карточки читается как раздел экрана, а не как
+ * строка списка.
  */
 @Composable
 private fun CardHeading(text: String) {
@@ -183,10 +183,10 @@ private fun CardHeading(text: String) {
 }
 
 /**
- * A short message that appears over the screen and goes away by itself.
+ * Короткое сообщение, всплывающее поверх экрана и уходящее само.
  *
- * Neutral gray like every [ScCard] — M3's default snackbar is a dark inverse
- * surface, which would be the darkest element in a purely light app.
+ * Нейтрально-серое, как любая [ScCard]: стандартный снекбар M3 — тёмная
+ * инверсная поверхность, самая тёмная вещь в полностью светлом приложении.
  */
 @Composable
 private fun ScSnackbar(data: SnackbarData) {
@@ -204,9 +204,9 @@ private fun ScSnackbar(data: SnackbarData) {
 }
 
 /**
- * One of the two database actions. Same look as [OptionButton] but permanently
- * in its "idle" state: it is a command, not a choice, so it never stays white
- * after the finger is lifted — it only flashes white while pressed.
+ * Одно из двух действий с базой. Выглядит как [OptionButton], но всегда
+ * в «идле»: это команда, а не выбор, поэтому она никогда не остаётся белой
+ * после поднятого пальца — белым только вспыхивает, пока нажата.
  */
 @Composable
 private fun DatabaseButton(
@@ -227,12 +227,12 @@ private fun DatabaseButton(
 }
 
 /**
- * One option button: the same [ScPressSurface] as every other tappable surface
- * in the app.
+ * Кнопка-опция: та же [ScPressSurface], что и у любой нажимаемой поверхности
+ * в приложении.
  *
- * The selected one is white — the same tone a pressed surface shows — so
- * "selected" and "being pressed" share one vocabulary: white means "the option
- * the user is dealing with right now".
+ * Выбранная — белая (тот же тон, что у нажатой поверхности), так что
+ * «выбрано» и «нажато» говорят на одном языке: белое значит «опция,
+ * с которой пользователь работает прямо сейчас».
  */
 @Composable
 private fun OptionButton(

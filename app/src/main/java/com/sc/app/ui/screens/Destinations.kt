@@ -6,17 +6,17 @@ import com.sc.app.ui.model.Recipe
 import com.sc.app.ui.theme.TextScaleStep
 
 /**
- * Thin wrappers that bind a screen composable to a destination.
+ * Тонкие обёртки, связывающие экранный composable с точкой навигации.
  *
- * Each destination owns exactly one screen file; these helpers exist so
- * [com.sc.app.ui.App] stays free of screen-specific plumbing (text scale,
- * navigation callbacks) and so adding a screen means adding one entry here
- * plus one branch in the `when`.
+ * За каждым пунктом закреплён ровно один файл экрана; эти хелперы нужны, чтобы
+ * [com.sc.app.ui.App] не обрастал экранной обвязкой (масштаб текста, колбэки
+ * навигации) и чтобы добавление экрана означало одну запись здесь и одну ветку
+ * в `when`.
  */
 
 /**
- * The landing screen: the logo card with three buttons. Each button passes
- * through its own callback — the screen knows nothing about navigation.
+ * Экран входа: карточка с логотипом и тремя кнопками. Каждая кнопка передаёт
+ * свой колбэк — сам экран о навигации ничего не знает.
  */
 @Composable
 fun StartDestination(
@@ -49,12 +49,13 @@ fun RecipeBaseDestination(
 )
 
 /**
- * The recipe detail screen. [recipe] is looked up from the base by the key's
- * id; a missing recipe (deleted by an import while the screen was open) shows
- * the not-found state instead of crashing.
+ * Экран одного рецепта. [recipe] ищется в базе по id из ключа; если рецепта нет
+ * (удалён загрузкой, пока экран был открыт), показывается состояние
+ * «не найдено», а не падение.
  *
- * [onDeleteRecipe] removes the recipe from the base; [onEditClick] and
- * [onShareClick] are the header's other two actions and are still placeholders.
+ * [onDeleteRecipe] удаляет рецепт из базы; [onEditClick] открывает редактор
+ * с этим рецептом; [onCopyClick] открывает редактор с копией (новый рецепт,
+ * к названию дописывается «(копия)»); [onShareClick] пока заглушка.
  */
 @Composable
 fun RecipeDetailDestination(
@@ -63,6 +64,7 @@ fun RecipeDetailDestination(
     onDeleteRecipe: () -> Unit,
     modifier: Modifier = Modifier,
     onEditClick: () -> Unit = {},
+    onCopyClick: () -> Unit = {},
     onShareClick: () -> Unit = {},
 ) = if (recipe == null) {
     RecipeNotFoundScreen(modifier = modifier, onBackClick = onBackClick)
@@ -73,6 +75,7 @@ fun RecipeDetailDestination(
         onBackClick = onBackClick,
         onDeleteRecipe = onDeleteRecipe,
         onEditClick = onEditClick,
+        onCopyClick = onCopyClick,
         onShareClick = onShareClick,
     )
 }
@@ -99,17 +102,34 @@ fun OptionsDestination(
 )
 
 /**
- * «Редактор» — создание нового рецепта. Обёртка нужна, чтобы
+ * «Редактор» — создание или правка рецепта. Обёртка нужна, чтобы
  * [com.sc.app.ui.App] не знал о форме редактора: экран отдаёт готовый рецепт
  * через [onSave], приложение пишет его в базу.
+ *
+ * [initialRecipe] — рецепт, который правим (форма стартует заполненной); null —
+ * новый рецепт. [copyOfRecipe] — рецепт, с которого делается копия: форма
+ * тоже заполняется, но к имени дописывается «(копия)», а сохранение добавляет
+ * новый рецепт.
+ *
+ * [nameTaken] — приложение отказало в сохранении, потому что такое название
+ * уже есть у другого рецепта; [onNameTakenShown] гасит этот флаг после показа
+ * сообщения.
  */
 @Composable
 fun RecipeEditorDestination(
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier,
     onSave: (Recipe) -> Unit = {},
+    initialRecipe: Recipe? = null,
+    copyOfRecipe: Recipe? = null,
+    nameTaken: Boolean = false,
+    onNameTakenShown: () -> Unit = {},
 ) = RecipeEditorScreen(
     modifier = modifier,
     onBackClick = onBackClick,
     onSave = onSave,
+    initialRecipe = initialRecipe,
+    copyOfRecipe = copyOfRecipe,
+    nameTaken = nameTaken,
+    onNameTakenShown = onNameTakenShown,
 )

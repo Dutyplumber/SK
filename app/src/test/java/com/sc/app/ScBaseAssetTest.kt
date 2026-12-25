@@ -7,14 +7,14 @@ import org.junit.Test
 import java.io.File
 
 /**
- * Checks the recipe base that ships inside the APK (`assets/sc_base.csv`).
+ * Проверяет базу рецептов, которая лежит внутри APK (`assets/sc_base.csv`).
  *
- * The asset is the file the user starts from and the reference for the format,
- * so it has to stay readable by [RecipeCsv.decode] — a broken asset would only
- * show up at runtime as "ничего не найдено" on a fresh install.
+ * Ассет — это файл, с которого пользователь начинает, и эталон формата,
+ * поэтому он должен оставаться читаемым для [RecipeCsv.decode]: битый ассет
+ * всплыл бы только в рантайме как «ничего не найдено» на свежей установке.
  *
- * JVM test, so the asset is read from the source tree rather than through an
- * Android `AssetManager`.
+ * Тест JVM, поэтому ассет читается из дерева исходников, а не через
+ * Android-овский `AssetManager`.
  */
 class ScBaseAssetTest {
 
@@ -38,9 +38,9 @@ class ScBaseAssetTest {
         val demo = recipes.single()
         assertTrue(demo.title.isNotBlank())
         assertEquals("Завтраки", demo.category)
-        // The number of ingredients is the asset's own business — it is a demo
-        // recipe and the list may grow; what matters is that it parses and has
-        // at least one ingredient.
+        // Сколько ингредиентов — дело самого ассета: это демо-рецепт,
+        // и список может расти; важно, что он разбирается и в нём есть
+        // хотя бы один ингредиент.
         assertTrue(demo.ingredients.isNotEmpty())
         assertTrue(demo.description.isNotBlank())
     }
@@ -52,15 +52,15 @@ class ScBaseAssetTest {
             .split("\r\n")
             .filter { it.isNotBlank() }
 
-        // Ingredient rows carry no title/category/description — they inherit
-        // them from the row above (see RecipeCsv.decode).
+        // Строки ингредиентов не несут название/категорию/описание — они
+        // наследуют их от строки выше (см. RecipeCsv.decode).
         rows.drop(2).forEach { row ->
             assertTrue("ingredient row repeats the recipe fields: $row", row.startsWith(",,"))
         }
-        // So the description column is filled in exactly one of the rows: the
-        // first one, which is the only one that starts with the recipe title.
-        // The title itself is the asset's business (it changes with the demo),
-        // so take it from the parsed file instead of hard-coding it.
+        // Значит, колонка описания заполнена ровно в одной строке: в первой,
+        // единственной, что начинается с названия рецепта. Само название —
+        // дело ассета (оно меняется вместе с демо), поэтому берём его из
+        // разобранного файла, а не хардкодим.
         val title = RecipeCsv.decode(asset.readText()).single().title
         assertEquals(1, rows.drop(1).count { it.startsWith("$title,") })
     }

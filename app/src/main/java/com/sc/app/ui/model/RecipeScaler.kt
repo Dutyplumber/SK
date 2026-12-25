@@ -4,78 +4,81 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * The recipe as the detail screen shows it: the base amounts plus the user's
- * edits.
+ * Рецепт в том виде, в каком его показывает экран деталей: базовые граммовки плюс
+ * правки пользователя.
  *
- * Nothing here is ever written back to the base — the screen's state dies with
- * its back-stack entry, which is exactly what "пересчёт нужен только при
- * просмотре" means.
+ * Обратно в базу отсюда ничего не пишется — состояние экрана умирает вместе с
+ * его записью в back stack, а это ровно и значит «пересчёт нужен только при
+ * просмотре».
  *
- *  - [scale] — the factor applied to every ingredient amount; 1.0 until the
- *    user edits one (then it is that ingredient's new amount over its base one);
- *  - [editedIndex] — the ingredient whose amount the user typed in — the row
- *    that shows the pencil;
- *  - [checked] — indices of the ingredients the user has ticked off.
+ *  - [scale] — множитель для граммовок всех ингредиентов; 1.0, пока пользователь
+ *    не правил ни одного (потом это новая граммовка ингредиента, делённая на его
+ *    базовую);
+ *  - [editedIndex] — ингредиент, для которого пользователь ввёл граммовку — та
+ *    строка, где показывается карандаш;
+ *  - [checked] — индексы ингредиентов, которые пользователь отметил.
  */
 data class RecipeState(
     val scale: Double = 1.0,
     val editedIndex: Int? = null,
     val checked: Set<Int> = emptySet(),
 ) {
-    /** True when the user changed anything the «Сброс» button can undo. */
+    /** Истина, когда пользователь что-то изменил — это откатит кнопка «Сброс». */
     val hasChanges: Boolean get() = scale != 1.0 || checked.isNotEmpty()
 
     /**
-     * True when the amounts were recalculated — drives the «(пересчитан)» note
-     * and the pencil. A dialog confirmed with the same amount is no change at
-     * all, so [editedIndex] alone does not light the screen up.
+     * Истина, когда граммовки пересчитаны — от этого зависит пометка «(пересчитан)»
+     * и карандаш. Диалог, подтверждённый с тем же числом, — вовсе не изменение,
+     * поэтому один [editedIndex] экран не зажигает.
      */
     val isScaled: Boolean get() = scale != 1.0
 }
 
 /**
- * Recalculated amount of one ingredient: its base amount times the recipe's
- * scale factor, rounded to one decimal — a recipe never needs 137,84 г.
+ * Пересчитанная граммовка одного ингредиента: его базовая граммовка умножить на
+ * множитель рецепта, с округлением до одного знака после запятой — рецепту никогда
+ * не нужно 137,84 г.
  */
 fun Ingredient.scaledAmount(scale: Double): Double =
     roundToOneDecimal(amount * scale)
 
-/** Rounds to one decimal place: 3.14159 -> 3.1, 2.0 -> 2.0. */
+/** Округляет до одного знака после запятой: 3.14159 -> 3.1, 2.0 -> 2.0. */
 fun roundToOneDecimal(value: Double): Double =
     kotlin.math.round(value * 10.0) / 10.0
 
 /**
- * The factor that makes one ingredient weigh [newAmount] instead of [amount].
+ * Множитель, который делает один ингредиент весом [newAmount] вместо [amount].
  *
- * The whole recipe is recalculated from one ingredient — like a bread formula:
- * "the flour is not 250 g but 400 g" rescales everything else proportionally.
- * A zero or negative input is not a valid weight and leaves the scale at 1.
+ * Весь рецепт пересчитывается от одного ингредиента — как формула хлеба: «муки не
+ * 250 г, а 400 г» пропорционально пересчитывает всё остальное. Нулевой или
+ * отрицательный ввод — невалидный вес, и множитель остаётся 1.
  */
 fun scaleFactorFor(amount: Double, newAmount: Double): Double =
     if (newAmount <= 0.0) 1.0 else abs(newAmount) / amount
 
 /**
- * How many digits an amount field accepts in total: "1234".
+ * Сколько цифр принимает поле граммовки всего: "1234".
  */
 const val AmountMaxDigits = 4
 
 /**
- * What the user typed into the amount field, accepted or rejected.
+ * Что пользователь ввёл в поле граммовки — принято или отклонено.
  *
- * The rules are the ones a recipe obeys:
+ * Правила — те же, что соблюдает рецепт:
  *
- *  - digits only, no sign — a negative amount is not a weight;
- *  - at most [AmountMaxDigits] digits, so 12345 cannot be typed at all;
- *  - at most one separator (a dot or a comma) and at most one digit after it;
- *  - the first character may not be a separator, and neither may the last
- *    character need: "5," is a normal intermediate state while typing "5,5".
+ *  - только цифры, без знака — отрицательная граммовка не вес;
+ *  - не больше [AmountMaxDigits] цифр, так что 12345 не наберётся вообще;
+ *  - не больше одного разделителя (точки или запятой) и не больше одной цифры
+ *    после него;
+ *  - первый символ не может быть разделителем, а вот последний — можно: "5,"
+ *    это нормальное промежуточное состояние при наборе "5,5".
  *
- * Returns the text to put in the field — the caller replaces its state with it,
- * so rejected keystrokes simply do not happen.
+ * Возвращает текст, который надо положить в поле — вызыватель заменяет им своё
+ * состояние, так что отклонённые нажатия просто не происходят.
  */
 fun filterAmountInput(current: String, proposed: String): String {
-    // A sign is never part of an amount: reject the whole edit rather than
-    // silently dropping a minus (otherwise "-5" would turn into "5").
+    // Знак в граммовке не бывает никогда: отклоняем всю правку целиком, а не молча
+    // выкидываем минус (иначе "-5" превратилось бы в "5").
     if (proposed.any { it == '-' || it == '+' }) return current
 
     val normalised = proposed.replace(',', '.')
@@ -93,9 +96,9 @@ fun filterAmountInput(current: String, proposed: String): String {
 }
 
 /**
- * Formats an amount the way the screen shows it: "250", "1,5", "0,3".
+ * Форматирует граммовку так, как её показывает экран: "250", "1,5", "0,3".
  *
- * One decimal at most — the depth the recalc keeps.
+ * Максимум один знак после запятой — та же точность, что даёт пересчёт.
  */
 fun formatAmount(amount: Double): String =
     if (amount == amount.toLong().toDouble()) {
@@ -108,15 +111,15 @@ fun formatAmount(amount: Double): String =
     }
 
 /**
- * Units counted in pieces: a recipe cannot call for 3,2 eggs, so a scaled
- * amount of them is rounded to a whole number.
+ * Единицы, которые считают штуками: рецепт не может требовать 3,2 яйца, так что
+ * пересчитанное количество таких единиц округляется до целого.
  */
 private const val UnitPieces = "шт"
 
 /**
- * "250 г" — amount plus unit, the way a recipe row reads.
+ * "250 г" — граммовка плюс единица, как читается строка рецепта.
  *
- * Piece counts are rounded: 2 шт × 1.6 stays 3 шт, not 3,2 шт.
+ * Штуки округляются: 2 шт × 1.6 остаётся 3 шт, а не 3,2 шт.
  */
 fun Ingredient.amountLabel(scale: Double = 1.0): String {
     val amount = scaledAmount(scale)

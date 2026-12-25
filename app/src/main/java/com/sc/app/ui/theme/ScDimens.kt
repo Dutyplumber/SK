@@ -4,26 +4,26 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
- * Spacing scale shared by every screen.
+ * Шкала отступов, общая для всех экранов.
  *
- * A new screen must not invent its own paddings: it reads these tokens, so its
- * rhythm matches the rest of the app byte for byte. Change a value here and
- * every screen follows.
+ * Новый экран не должен придумывать свои отступы: он читает эти токены, чтобы
+ * его ритм совпадал с остальным приложением байт в байт. Поменяйте значение
+ * здесь — и все экраны последуют за ним.
  */
 object ScDimens {
-    /** Horizontal inset of screen content (lists, search field, chips). */
+    /** Горизонтальный отступ содержимого экрана (списки, поле поиска, чипы). */
     val ScreenPadding: Dp = 8.dp
 
-    /** Gap between the top bar and the first block of a screen. */
+    /** Зазор между верхней панелью и первым блоком экрана. */
     val TopGap: Dp = 8.dp
 
-    /** Vertical gap between sibling blocks: search → chips → list. */
+    /** Вертикальный зазор между соседними блоками: поиск → чипы → список. */
     val SectionGap: Dp = 6.dp
 
-    /** Gap between items of a list or between sibling chips. */
+    /** Зазор между элементами списка или между соседними чипами. */
     val ItemGap: Dp = 8.dp
 
-    /** Inner padding of a list card. */
+    /** Внутренний отступ карточки списка. */
     val CardPaddingH: Dp = 25.dp
     val CardPaddingV: Dp = 14.dp
 
@@ -35,111 +35,111 @@ object ScDimens {
     val ListItemPaddingV: Dp = 22.dp
 
     /**
-     * Inner padding of a chip (a filter in the category row). Spacious on
-     * purpose: a chip is a full-height touch target, not a label with a border,
-     * and the category row is a primary navigation control.
+     * Внутренний отступ чипа (фильтра в строке категорий). Просторно
+     * намеренно: чип — цель нажатия во всю высоту, а не подпись в рамке,
+     * и строка категорий — основное управление навигацией.
      */
     val ChipPaddingH: Dp = 15.dp
     val ChipPaddingV: Dp = 6.dp
 
-    /** Inner padding of a button on «Опции» — same spacious proportions as a chip. */
+    /** Внутренний отступ кнопки на «Опции» — те же просторные пропорции, что у чипа. */
     val ButtonPaddingH: Dp = 16.dp
     val ButtonPaddingV: Dp = 10.dp
 
     /**
-     * Padding inside a dialog button. Roomier than a screen button: a dialog is
-     * a moment when the user is being asked, and the buttons are the only thing
-     * to hit — they get more air on every side.
+     * Внутренний отступ кнопки диалога. Просторнее кнопки на экране: диалог — это
+     * момент, когда пользователя спрашивают, и кнопки — единственное, во что можно
+     * попасть, поэтому воздуха у них больше со всех сторон.
      */
     val DialogButtonPaddingH: Dp = 24.dp
     val DialogButtonPaddingV: Dp = 16.dp
 
-    /** Gap between the stacked dialog buttons, bigger than the usual row gap. */
+    /** Зазор между кнопками диалога, стоящими в столбике, — больше обычного зазора строки. */
     val DialogButtonGap: Dp = 8.dp
 
-    /** Corner radius of a list card. */
+    /** Радиус скругления карточки списка. */
     val CardRadius: Dp = 8.dp
 
     /**
-     * Corner radius of a chip / button. Deliberately *less* than [CardRadius]:
-     * the corner must look the same amount of round on a small control and on a
-     * big card, so the radius follows the control's size instead of being
-     * copied off the cards.
+     * Радиус скругления чипа / кнопки. Намеренно *меньше* [CardRadius]:
+     * угол должен выглядеть одинаково круглым и на маленьком элементе, и на
+     * большой карточке, поэтому радиус следует размеру элемента, а не срисовывается
+     * с карточек.
      *
-     * The chip is about 1.4× shorter than a card row, hence 12 / 1.4 ≈ 8 dp.
+     * Чип примерно в 1.4× ниже строки карточки, отсюда 12 / 1.4 ≈ 8 dp.
      */
     val ChipRadius: Dp = 8.dp
 
     /**
-     * Corner radius of a text input (the search field on «База рецептов»).
+     * Радиус скругления поля ввода (поле поиска на «База рецептов»).
      */
     val InputFieldRadius: Dp = 8.dp
 
-    /** Padding above an empty-state message. */
+    /** Отступ над сообщением о пустом состоянии. */
     val EmptyStateTop: Dp = 20.dp
 
-    /** Icon size in a recipe-detail row: the pencil and the tick. */
+    /** Размер иконки в строке экрана рецепта: карандаш и галочка. */
     val DetailIconSize: Dp = 22.dp
 
-    /** Icon size of an action in the top bar (delete / edit / share on «Рецепт»). */
+    /** Размер иконки действия в верхней панели (удалить / править / поделиться на «Рецепт»). */
     val TopBarIconSize: Dp = 22.dp
 
     /**
-     * Touch target of a top-bar action: a 48 dp square around the glyph, the
-     * same target the back arrow has on the other side of the bar.
+     * Цель нажатия для действия в верхней панели: квадрат 48 dp вокруг глифа —
+     * та же цель, что у стрелки назад с другой стороны панели.
      */
     val TopBarTouchSize: Dp = 48.dp
 
     /**
-     * Gap between neighbouring actions on the right of the top bar. The first
-     * gap also separates the actions from the bar's right edge.
+     * Зазор между соседними действиями справа в верхней панели. Первый зазор
+     * ещё и отделяет действия от правого края панели.
      */
     val TopBarActionGap: Dp = 12.dp
 
     /**
-     * Stroke width of the drawn tick in the ingredient checkbox. The stock
-     * Material check is a hairline and vanishes next to the bold ingredient
-     * text, so the tick is drawn by hand and can be made as bold as needed.
+     * Толщина штриха рисуемой галочки в чекбоксе ингредиента. Штатная
+     * Material-галочка — волосинка и теряется рядом с жирным текстом
+     * ингредиента, поэтому галочка рисуется вручную и может быть сколь угодно жирной.
      */
     val CheckTickStroke: Dp = 3.dp
 
-    /** Thickness of the rule between two ingredient rows. */
+    /** Толщина линии между двумя строками ингредиентов. */
     val IngredientDividerThickness: Dp = 3.dp
 
-    /** Length of one dash of the rule and the gap that follows it. */
+    /** Длина одного штриха линии и следующего за ним промежутка. */
     val IngredientDividerDash: Dp = 4.dp
     val IngredientDividerGap: Dp = 8.dp
 
     /**
-     * Inset of the rule's left end: the dashes start this far in from the card
-     * padding, so the line does not begin at the checkbox.
+     * Отступ левого конца линии: штрихи начинаются на столько от внутреннего
+     * отступа карточки, чтобы линия не начиналась у чекбокса.
      */
     val IngredientDividerStart: Dp = 55.dp
 
     /**
-     * Inset of the rule's right end: the dashes stop this far before the card
-     * padding, so the line does not run to the amount's edge.
+     * Отступ правого конца линии: штрихи обрываются на столько раньше внутреннего
+     * отступа карточки, чтобы линия не доезжала до края граммовки.
      */
     val IngredientDividerEnd: Dp = 0.dp
 
     /**
-     * How much of a recipe row an ingredient's name may take. The rest is for
-     * the dotted rule and the amount; a longer name is ellipsised rather than
-     * pushing the amount out of the card.
+     * Сколько места в строке рецепта может занять название ингредиента. Остальное —
+     * пунктирной линии и граммовке; слишком длинное название обрезается многоточием,
+     * а не выталкивает граммовку из карточки.
      */
     val IngredientNameMaxWidth: Dp = 180.dp
 
     /**
-     * How many lines a long ingredient name may wrap to before it is cut with
-     * an ellipsis. Two: enough to read in full for any normal name, short
-     * enough to keep a row from turning into a paragraph.
+     * До скольких строк может переноситься длинное название ингредиента, прежде
+     * чем его обрежет многоточие. До двух: любое обычное название читается
+     * целиком, а строка всё равно не превращается в абзац.
      */
-    const val IngredientNameMaxLines: Int = 3
+    const val INGREDIENT_NAME_MAX_LINES: Int = 3
 
-    /** Inner padding of the ingredient checkbox in a recipe row. */
+    /** Внутренний отступ чекбокса ингредиента в строке рецепта. */
     val CheckBoxPadding: Dp = 2.dp
 
-    /** Round floating «Сброс» button: its inner padding and icon size. */
+    /** Круглая плавающая кнопка «Сброс»: её внутренний отступ и размер иконки. */
     val FabPadding: Dp = 16.dp
     val FabIconSize: Dp = 28.dp
 
@@ -147,26 +147,23 @@ object ScDimens {
     val FabGap: Dp = 12.dp
 
     /**
-     * Extra scroll room under the last row of the recipe list, so the floating
-     * «Сброс» button never hides it: the button's height plus a small margin.
+     * Дополнительное место прокрутки под последней строкой списка рецептов, чтобы
+     * плавающая кнопка «Сброс» её не перекрывала: высота кнопки плюс небольшой запас.
      */
     val FabScrollGap: Dp = 96.dp
 
-    /** Tap padding around the amount of an ingredient (the amount is tappable). */
+    /** Отступ нажатия вокруг граммовки ингредиента (граммовка нажимаемая). */
     val AmountTapPaddingH: Dp = 8.dp
     val AmountTapPaddingV: Dp = 4.dp
 
-    /** Bottom breathing room after the last list item. */
+    /** Воздух снизу после последнего элемента списка. */
     val ListEndGap: Dp = 10.dp
 
     /**
-     * Half the height of a list row — the gap between the drawer header
-     * (wordmark + logo) and the first menu row.
+     * Половина высоты строки списка — зазор между шапкой ящика (надпись + логотип)
+     * и первой строкой меню.
      */
     val DrawerHeaderGap: Dp = 36.dp
-
-    /** Ширина строки ингредиента в редакторе: имя + граммовка + единица + удалить. */
-    val EditorIngredientNameMaxWidth: Dp = 120.dp
 
     /** Размер иконки «удалить» в строке ингредиента редактора. */
     val EditorIconSize: Dp = 22.dp
@@ -177,78 +174,73 @@ object ScDimens {
     /** Зазор между полями в карточке редактора. */
     val EditorFieldGap: Dp = 8.dp
 
-    /** Зазор между карточками в редакторе. */
-    val EditorCardGap: Dp = 6.dp
-
     /** Ширина поля граммовки в строке ингредиента (было 72 — стало вдвое шире). */
     val EditorAmountFieldWidth: Dp = 144.dp
 
-    /** Ширина чипа единицы измерения в строке ингредиента. */
-    val EditorUnitChipPaddingH: Dp = 14.dp
-
-    /** Зазор между чипами единиц в одной строке. */
+    /** Зазор между полями в одной строке ингредиента. */
     val EditorChipGap: Dp = 4.dp
 
     /** Внутренний отступ текста внутри белого окна поля ввода. */
     val FieldInnerPaddingH: Dp = 16.dp
-    val FieldInnerPaddingV: Dp = 14.dp
+    val FieldInnerPaddingV: Dp = 6.dp
 
     /**
-     * Высота полей граммовки и единицы измерения в строке ингредиента:
-     * стандартная высота M3-поля — единая для обоих.
+     * Высота любого поля ввода приложения (поиск в базе, название, граммовка,
+     * единица, поля диалогов) — его рисует наш [ScTextField]:
+     * у M3-поля высота 56 dp — здесь чуть ниже, экраны компактнее.
      */
-    val EditorFieldHeight: Dp = 56.dp
+    val FieldHeight: Dp = 50.dp
 
     // --------------------------------------------------------------- старт
 
     /**
-     * Gap between the start card and the screen edges. The start card is the
-     * whole page here: no top bar, no list, so it breathes away from the
-     * gradient on all four sides.
+     * Зазор между стартовой карточкой и краями экрана. Стартовая карточка здесь —
+     * вся страница: ни верхней панели, ни списка, поэтому она отстаёт от градиента
+     * со всех четырёх сторон.
      */
     val StartCardPadding: Dp = 6.dp
 
     /**
-     * Size of the logo inside its own card — +20 % over the previous 190 dp,
-     * so it is the first thing the app shows (the drawer logo is 80).
+     * Размер логотипа в собственной карточке — на +20 % от прежних 190 dp,
+     * чтобы он был первым, что показывает приложение (логотип в ящике — 80).
      */
     val StartLogoSize: Dp = 228.dp
 
-    /** Air between the start card's top edge and the logo card. */
+    /** Воздух между верхним краем стартовой карточки и карточкой логотипа. */
     val StartLogoTop: Dp = 48.dp
 
-    /** Air between the logo card and the first button. */
+    /** Воздух между карточкой логотипа и первой кнопкой. */
     val StartButtonsTop: Dp = 104.dp
 
-    /** Gap between the stacked start buttons. */
+    /** Зазор между стартовыми кнопками в столбике. */
     val StartButtonGap: Dp = 10.dp
 
-    /** Inner padding of a start button: a bit roomier than the usual button. */
+    /** Внутренний отступ стартовой кнопки: чуть просторнее обычной кнопки. */
     val StartButtonPaddingV: Dp = 16.dp
 
     /**
-     * A start button is not full-width: it is a wide button, not a bar, so it
-     * is capped at this width and centred. A narrower screen still takes the
-     * button at its own width.
+     * Стартовая кнопка не во всю ширину: это широкая кнопка, а не полоса, поэтому
+     * она ограничена этой шириной и отцентрирована. На узком экране кнопка всё равно
+     * занимает свою собственную ширину.
      */
     val StartButtonMaxWidth: Dp = 280.dp
 
     /**
-     * How many lines the last-recipe title may take on the start button: two
-     * lines fit a normal name, a longer one is ellipsised.
+     * Сколько строк может занять название последнего рецепта на стартовой кнопке:
+     * две строки вмещают обычное название, более длинное обрезается многоточием.
      */
-    const val StartRecipeLabelMaxLines: Int = 2
+    const val START_RECIPE_LABEL_MAX_LINES: Int = 2
 
-    /** Gap between the last start button and the «ANVstudio» caption. */
+    /** Зазор между последней стартовой кнопкой и подписью «ANVstudio». */
     val StartFooterGap: Dp = 12.dp
 
     /**
-     * How close the «ANVstudio.SmallyCook» caption comes to the card's bottom:
-     * almost touching it, so the caption reads as a stamp on the card rather
-     * than a row of the list.
+     * Насколько близко подпись «ANVstudio.SmallyCook» подходит к низу карточки:
+     * почти касаясь его, чтобы подпись читалась как штамп на карточке, а не
+     * как строка списка.
      */
     val StartFooterPadding: Dp = 4.dp
 
-    /** Fixed bottom inset under the caption so it stays visible on any screen. */
+    /** Фиксированный отступ снизу под подписью, чтобы она была видна на любом экране. */
     val StartFooterBottom: Dp = 4.dp
 }

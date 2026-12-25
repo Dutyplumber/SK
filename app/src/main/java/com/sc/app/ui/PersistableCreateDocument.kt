@@ -7,18 +7,19 @@ import android.net.Uri
 import androidx.activity.result.contract.ActivityResultContract
 
 /**
- * `ACTION_CREATE_DOCUMENT` that asks for a **persistable** URI grant.
+ * `ACTION_CREATE_DOCUMENT`, который просит **переживающую перезапуск** передачу
+ * прав на URI.
  *
- * The stock `ActivityResultContracts.CreateDocument` sends a bare intent.
- * Without [Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION] the system hands out a
- * permission that dies with the process, and `takePersistableUriPermission`
- * throws `SecurityException`. The flag is what makes the grant survive a
- * restart — which is the point of remembering the document: the file is
- * written to again on the next export, without the picker.
+ * Штатный `ActivityResultContracts.CreateDocument` отправляет голый intent. Без
+ * [Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION] система выдаёт разрешение,
+ * которое умирает вместе с процессом, и `takePersistableUriPermission` бросает
+ * `SecurityException`. Именно этот флаг позволяет предоставлению пережить
+ * перезапуск — а в этом и смысл запоминания документа: при следующей выгрузке
+ * файл пишется заново, без пикера.
  *
- * `CreateDocument` cannot overwrite an existing document — the system appends
- * `(1)` to the name instead. That is why the app remembers the created document
- * and writes to it directly afterwards.
+ * `CreateDocument` не умеет перезаписывать существующий документ — система
+ * дописывает к имени `(1)`. Вот почему приложение запоминает созданный документ
+ * и потом пишет в него напрямую.
  */
 class PersistableCreateDocument : ActivityResultContract<String, Uri?>() {
 

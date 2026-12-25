@@ -13,10 +13,12 @@ import androidx.compose.ui.unit.sp
  * Четыре текстовые роли, по убыванию размера: Название экрана →
  * Название предмета → Подпись предмета → Служебный мелкий.
  *
- * Sizes are the *base* values, in sp. Every role also carries a line-height
- * ratio so a role scales as a single unit.
+ * Размеры — *базовые* значения, в sp. У каждой роли есть ещё коэффициент
+ * межстрочного интервала, чтобы роль масштабировалась как единое целое.
  */
 enum class TextRole(
+    // Подпись роли — только для документации/списка ролей, в UI не выводится.
+    @Suppress("unused")
     val label: String,
     val baseSize: Float,
     val lineHeightRatio: Float,
@@ -26,7 +28,7 @@ enum class TextRole(
     // заголовок был плотнее) — править это поле.
     val tracking: Float,
 ) {
-    /** Название экрана — the text in the top app bar. */
+    /** Название экрана — текст в верхней панели приложения. */
     ScreenTitle(
         label = "Название экрана",
         baseSize = 24f,
@@ -44,7 +46,7 @@ enum class TextRole(
         tracking = -1f,
     ),
 
-    /** Название предмета — a row title, e.g. a recipe name. */
+    /** Название предмета — заголовок строки, например название рецепта. */
     ListPositions(
         label = "Позиции",
         baseSize = 23f,
@@ -62,7 +64,7 @@ enum class TextRole(
         tracking = 0f,
     ),
 
-    /** Подпись предмета — the secondary line under an item title. */
+    /** Подпись предмета — вторая строка под заголовком элемента. */
     Main(
         label = "Основной",
         baseSize = 22f,
@@ -71,7 +73,7 @@ enum class TextRole(
         tracking = 0f,
     ),
 
-    /** Служебный мелкий — captions, hints, counters. */
+    /** Служебный мелкий — подписи, подсказки, счётчики. */
     Caption(
         label = "Служебный мелкий",
         baseSize = 16f,
@@ -90,8 +92,8 @@ enum class TextRole(
 const val ScTextTracking: Float = 0f
 
 /**
- * Steps offered by the three-position text size control: −15 %, 0, +15 %.
- * [label] is what the option buttons show.
+ * Ступени трёхпозиционного переключателя размера текста: −15 %, 0, +15 %.
+ * [label] — то, что показывают кнопки-опции.
  */
 enum class TextScaleStep(val multiplier: Float, val label: String) {
     Small(0.85f, "−15"),
@@ -100,26 +102,26 @@ enum class TextScaleStep(val multiplier: Float, val label: String) {
 }
 
 /**
- * Rounds a scaled role size to a whole sp, so the app never shows fractional
- * text sizes (e.g. 30 * 1.15 = 34.5 -> 34).
+ * Округляет масштабированный размер роли до целого sp, чтобы приложение никогда
+ * не показывало дробных размеров текста (например, 30 * 1.15 = 34.5 -> 34).
  */
 private fun Float.roundedSp(): Float = kotlin.math.round(this)
 
 /**
- * Resolves a [TextRole] + scale multiplier into a concrete [TextStyle].
- * Multiplying around the base size keeps the three size steps in one place.
+ * Превращает [TextRole] + множитель масштаба в конкретный [TextStyle].
+ * Умножение вокруг базового размера держит три ступени размера в одном месте.
  */
 @Immutable
 data class AppTextStyles(
     private val multiplier: Float = 1.0f,
 ) {
     fun style(role: TextRole): TextStyle {
-        // Whole sp only: a fractional size would show up in the demo caption and
-        // looks sloppy next to the clean sp scale.
+        // Только целые sp: дробный размер вылезал бы в подписи демо и
+        // смотрелся неаккуратно рядом с ровной шкалой sp.
         val size = (role.baseSize * multiplier).roundedSp()
         return TextStyle(
             fontFamily = WixMadeforFamily,
-            // Each role carries its own weight.
+            // У каждой роли своё начертание.
             fontWeight = role.weight,
             fontSize = size.sp,
             lineHeight = (size * role.lineHeightRatio).roundedSp().sp,
@@ -136,10 +138,10 @@ data class AppTextStyles(
     val caption: TextStyle get() = style(TextRole.Caption)
 }
 
-/** Ambient text styles, provided by [ScTheme]. */
+/** Текстовые стили окружения, предоставляются [ScTheme]. */
 val LocalAppTextStyles = compositionLocalOf { AppTextStyles() }
 
-/** Shorthand for `LocalAppTextStyles.current`. */
+/** Сокращение для `LocalAppTextStyles.current`. */
 object ScText {
     val screenTitle: TextStyle
         @Composable @ReadOnlyComposable get() = LocalAppTextStyles.current.screenTitle
@@ -161,8 +163,8 @@ object ScText {
 }
 
 /**
- * Applies the roles on top of the Material 3 type scale, so built-in
- * components (buttons, text fields, top app bar) follow the same multiplier.
+ * Накладывает роли поверх шкалы шрифтов Material 3, чтобы встроенные
+ * компоненты (кнопки, поля ввода, верхняя панель) следовали тому же множителю.
  */
 @Composable
 internal fun scaledTypography(step: TextScaleStep): androidx.compose.material3.Typography {
@@ -201,7 +203,7 @@ internal fun scaledTypography(step: TextScaleStep): androidx.compose.material3.T
     )
 }
 
-/** Re-provides text styles when the scale step changes, without a nested theme. */
+/** Перепредоставляет текстовые стили при смене ступени масштаба, без вложенной темы. */
 @Composable
 internal fun ProvideTextStyles(step: TextScaleStep, content: @Composable () -> Unit) {
     CompositionLocalProvider(

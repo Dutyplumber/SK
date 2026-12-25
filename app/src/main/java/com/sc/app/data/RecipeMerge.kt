@@ -3,17 +3,17 @@ package com.sc.app.data
 import com.sc.app.ui.model.Recipe
 
 /**
- * Result of merging an imported file into the current base.
+ * Результат слияния загруженного файла с текущей базой.
  *
- * The merge never deletes: a recipe that exists in the base but is missing from
- * the file is simply kept, so a user who exported a subset (or edited the file
- * carelessly) does not lose the recipes they did not mention.
+ * Слияние никогда не удаляет: рецепт, который есть в базе, но отсутствует в файле,
+ * просто остаётся — так пользователь, выгрузивший часть базы (или неаккуратно
+ * поправивший файл), не теряет рецепты, о которых в файле не было речи.
  *
- *  - [added] — recipes the base did not have;
- *  - [changed] — recipes the base already had, whose content differs from the
- *    file. The file wins: category, description and the ingredient list are
- *    taken from it;
- *  - [unchanged] — recipes in the file that are identical to the base.
+ *  - [added] — рецепты, которых в базе не было;
+ *  - [changed] — рецепты, которые в базе уже были, но их содержимое отличается от
+ *    файла. Побеждает файл: категория, описание и список ингредиентов берутся из
+ *    него;
+ *  - [unchanged] — рецепты из файла, совпадающие с базой.
  */
 data class MergeResult(
     val recipes: List<Recipe>,
@@ -23,26 +23,25 @@ data class MergeResult(
 )
 
 /**
- * Pure merge of [incoming] (parsed from a file) into [current] (the base).
+ * Чистое слияние [incoming] (разобранного из файла) с [current] (базой).
  *
- * Keyed by recipe title — the same key the CSV codec uses: a recipe's title is
- * its identity ([Recipe.id]). Order: the base first, then the recipes that only
- * the file has, so the list does not reshuffle on import.
+ * Ключ — название рецепта, тот же, что использует CSV-кодек: название и есть
+ * идентичность рецепта ([Recipe.id]). Порядок: сначала база, потом рецепты,
+ * которые есть только в файле, — чтобы список не перетасовывался при загрузке.
  */
 fun mergeRecipes(current: List<Recipe>, incoming: List<Recipe>): MergeResult {
-    val fromFile = incoming.associateBy { it.title }
-    val currentByTitle = current.associateBy { it.title }
+    val fromFile = incoming.associateBy(Recipe::title)
+    val currentByTitle = current.associateBy(Recipe::title)
 
     var added = 0
     var changed = 0
     var unchanged = 0
 
-    // Keep the base order; update or leave each entry.
-    val merged = current.map { existing ->
-        val replacement = fromFile[existing.title]
-        when {
-            replacement == null -> existing // not in the file — keep as is
-            replacement == existing -> {
+    // Сохраняем порядок базы; каждую запись либо обновляем, либо оставляем как есть.
+    val merged = current.asSequence().map { existing ->
+        when (val replacement = fromFile[existing.title]) {
+            null -> existing // нет в файле — оставляем как есть
+            existing -> {
                 unchanged++
                 existing
             }
@@ -51,9 +50,9 @@ fun mergeRecipes(current: List<Recipe>, incoming: List<Recipe>): MergeResult {
                 replacement
             }
         }
-    } .toMutableList()
+    }.toMutableList()
 
-    // Recipes the file brings that the base has no idea about.
+    // Рецепты из файла, о которых база знать не знает.
     incoming.forEach { recipe ->
         if (currentByTitle[recipe.title] == null) {
             merged.add(recipe)

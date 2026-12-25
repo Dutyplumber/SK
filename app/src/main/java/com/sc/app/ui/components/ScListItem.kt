@@ -15,11 +15,13 @@ import com.sc.app.ui.theme.ScDimens
 import com.sc.app.ui.theme.ScText
 
 /**
- * Standard list row: a raised [ScCard] with a single title — no subtitle and
- * no trailing value (их убрали: строка показывает только название).
+ * Стандартная строка списка: приподнятая [ScCard] с одним заголовком — без
+ * подзаголовка и без значения справа (их убрали: строка показывает только
+ * название).
  *
- * Every list in the app uses this instead of hand-rolling a card, so rows look
- * identical on every screen: same card radius, same paddings, same typography.
+ * Все списки в приложении используют её вместо самодельных карточек, поэтому
+ * строки выглядят одинаково на любом экране: тот же радиус карточки, те же
+ * отступы, та же типографика.
  */
 @Composable
 fun ScListItem(
@@ -42,7 +44,7 @@ fun ScListItem(
         ) {
             Text(
                 text = title,
-                // Bold: the item name is the primary thing a row shows.
+                // Жирный: название элемента — главное, что показывает строка.
                 style = ScText.listPositions,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 2,

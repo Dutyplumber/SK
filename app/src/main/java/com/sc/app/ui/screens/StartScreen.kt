@@ -30,24 +30,24 @@ import com.sc.app.ui.theme.ScText
 import com.sc.app.ui.theme.ScTheme
 
 /**
- * «Старт» — the first screen the app opens on.
+ * «Старт» — первый экран, который открывает приложение.
  *
- * One large card fills almost the whole screen (a thin strip of the gradient
- * stays visible around it, so it still reads as a raised sheet like every
- * other card). Inside:
+ * Одна большая карточка занимает почти весь экран (вокруг неё остаётся тонкая
+ * полоска градиента, так что она всё ещё читается как приподнятый лист, как и
+ * любая другая карточка). Внутри:
  *
- *  - the logo, large, at the top — [R.drawable.sclogosolid], the solid variant
- *    on a white background (the drawer uses the transparent one);
- *  - three buttons a bit below the vertical centre: База рецептов, Рецепт,
+ *  - логотип, крупный, вверху — [R.drawable.sclogosolid], сплошной вариант
+ *    на белом фоне (в меню используется прозрачный);
+ *  - три кнопки чуть ниже вертикального центра: База рецептов, Рецепт,
  *    Опции;
- *  - a stamp «ANVstudio.SmallyCook» almost glued to the card's bottom edge.
+ *  - штамп «ANVstudio.SmallyCook», приклеенный почти к нижнему краю карточки.
  *
- * Nothing here knows where the buttons lead: the app passes the three
- * callbacks, so the screen stays previewable and navigation lives in `App`.
+ * Здесь никто не знает, куда ведут кнопки: приложение передаёт три колбэка,
+ * поэтому экран остаётся доступным в превью, а навигация живёт в `App`.
  *
- * «Рецепт» opens the recipe the user looked at last — its title is written on
- * the button itself, up to two lines ([lastRecipeTitle] = null means nothing
- * is remembered yet, and the button says «Рецепт не выбран» instead).
+ * «Рецепт» открывает рецепт, который смотрели последним, — его название написано
+ * на самой кнопке, до двух строк ([lastRecipeTitle] = null значит, что ещё
+ * ничего не запомнено, и кнопка говорит «Рецепт не выбран»).
  */
 @Composable
 fun StartScreen(
@@ -57,9 +57,9 @@ fun StartScreen(
     onRecipeClick: () -> Unit = {},
     onOptionsClick: () -> Unit = {},
 ) {
-    // The card is the page here, so it keeps a small rim of the gradient
-    // around it. System bars are padded outside the card: the sheet itself
-    // runs edge to edge, only its content is kept clear of the bars.
+    // Здесь карточка и есть страница, поэтому вокруг неё остаётся небольшой
+    // бортик градиента. Системные панели добавляются отступом снаружи карточки:
+    // сам лист идёт от края до края, и только его контент убран от панелей.
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -72,11 +72,11 @@ fun StartScreen(
                 modifier = Modifier.fillMaxSize(),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                // The logo has a card of its own: the picture sits on its own
-                // raised sheet, as if the recipe card were on the table. The
-                // picture fills the card edge to edge and is clipped by the
-                // same radius, so no grey frame shows around it: the card is
-                // exactly the logo's size.
+                // У логотипа своя карточка: картинка лежит на отдельном
+                // приподнятом листе, будто карточка рецепта на столе. Картинка
+                // заполняет карточку от края до края и обрезается по тому же
+                // радиусу, поэтому серой рамки вокруг не видно: карточка —
+                // ровно размер логотипа.
                 Spacer(Modifier.height(ScDimens.StartLogoTop))
                 ScCard(modifier = Modifier.size(ScDimens.StartLogoSize)) {
                     Image(
@@ -87,9 +87,9 @@ fun StartScreen(
                     )
                 }
 
-                // The buttons sit right under the logo card, a bit above the
-                // screen's middle, and the weight below them pushes them up
-                // rather than letting them slide to the footer.
+                // Кнопки стоят прямо под карточкой логотипа, чуть выше
+                // середины экрана, а вес под ними подталкивает их вверх,
+                // а не даёт сползти к подвалу.
                 Spacer(Modifier.height(ScDimens.StartButtonsTop))
 
                 StartButton(
@@ -98,15 +98,15 @@ fun StartScreen(
                 )
                 Spacer(Modifier.height(ScDimens.StartButtonGap))
                 StartButton(
-                    // The last recipe's name is the label; with no recipe yet the
-                    // button itself says «Рецепт не выбран» and does nothing —
-                    // there is no recipe to open and nowhere to go.
+                    // Название последнего рецепта и есть подпись; если рецепта ещё
+                    // нет, сама кнопка говорит «Рецепт не выбран» и ничего не
+                    // делает — открывать нечего и идти некуда.
                     label = lastRecipeTitle ?: "Рецепт не выбран",
                     onClick = onRecipeClick,
                     enabled = lastRecipeTitle != null,
-                    // A title can be long: two lines fit on the button, the rest
-                    // is ellipsised.
-                    maxLines = ScDimens.StartRecipeLabelMaxLines,
+                    // Название может быть длинным: на кнопке помещаются две
+                    // строки, остальное обрезается многоточием.
+                    maxLines = ScDimens.START_RECIPE_LABEL_MAX_LINES,
                 )
                 Spacer(Modifier.height(ScDimens.StartButtonGap))
                 StartButton(
@@ -118,10 +118,10 @@ fun StartScreen(
 
                 Spacer(Modifier.height(ScDimens.StartFooterGap))
 
-                // The stamp: fine print at the very bottom of the card, a few
-                // dp above its edge. The fixed bottom inset keeps it from being
-                // pushed out: the column is exactly the card's height and the
-                // pressed-shadow of the buttons above is not part of the layout.
+                // Штамп: мелкий шрифт у самого низа карточки, на несколько dp выше
+                // её края. Фиксированный нижний отступ не даёт ему вытолкнуться
+                // наружу: колонка точно равна высоте карточки, а тень нажатия
+                // у кнопок выше в верстку не входит.
                 Text(
                     text = "ANVstudio.SmallyCook",
                     style = ScText.caption,
@@ -138,8 +138,8 @@ fun StartScreen(
 }
 
 /**
- * A start-screen button: the app's press surface — raised, sinking to white
- * while pressed, no ripple — with the label centred in it.
+ * Кнопка стартового экрана: поверхность нажатия приложения — приподнятая,
+ * проседающая до белого при нажатии, без ряби — с подписью по центру.
  */
 @Composable
 private fun StartButton(
@@ -152,9 +152,9 @@ private fun StartButton(
     ScPressSurface(
         onClick = onClick,
         enabled = enabled,
-        // A wide button, not a bar: capped and centred so none of the three
-        // stretches from edge to edge of the card, and all three share one
-        // width whichever label is on them.
+        // Широкая кнопка, а не полоса: ограничена по ширине и отцентрована, чтобы
+        // ни одна из трёх не тянулась от края до края карточки и все три имели
+        // одну ширину независимо от подписи.
         modifier = modifier.width(ScDimens.StartButtonMaxWidth),
         contentPadding = PaddingValues(
             horizontal = ScDimens.ButtonPaddingH,
@@ -163,8 +163,8 @@ private fun StartButton(
     ) {
         Text(
             text = label,
-            // The same role as a recipe card title in the search results: the
-            // start buttons read exactly like the rows they lead to.
+            // Та же роль, что у названия рецепта в результатах поиска: стартовые
+            // кнопки читаются точно как строки, в которые они ведут.
             style = ScText.listPositions,
             color = if (enabled) {
                 MaterialTheme.colorScheme.onSurface

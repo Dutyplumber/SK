@@ -1,10 +1,11 @@
 package com.sc.app.ui.model
 
 /**
- * One ingredient of a recipe: the name, how much of it and in which unit.
+ * Один ингредиент рецепта: название, сколько и в каких единицах.
  *
- * [amount] is a number, not a string, so the CSV stays sortable/editable in a
- * spreadsheet and a future scale (для N порций) can do arithmetic on it.
+ * [amount] — число, а не строка, чтобы CSV оставался сортируемым и
+ * редактируемым в таблице, а будущий пересчёт (на N порций) мог с ним
+ * считаться.
  */
 data class Ingredient(
     val name: String,
@@ -13,10 +14,10 @@ data class Ingredient(
 )
 
 /**
- * A recipe as it is stored in the external base (`sc_base.csv`).
+ * Рецепт в том виде, в каком он хранится во внешней базе (`sc_base.csv`).
  *
- * [id] is derived from the title — the CSV has no id column — and is used as a
- * stable list key and, later, to open the recipe detail screen.
+ * [id] выводится из названия — в CSV нет столбца id — и используется как
+ * стабильный ключ списка и, позже, чтобы открыть экран рецепта.
  */
 data class Recipe(
     val id: String,
@@ -27,13 +28,13 @@ data class Recipe(
 )
 
 /**
- * Category filter row on the recipe base screen: [All] first, then the fixed
- * list of recipe categories. The same names are written into the CSV, so the
- * two can never drift apart.
+ * Строка фильтра категорий на экране базы рецептов: сначала [AllCategories],
+ * затем фиксированный список категорий. Те же имена пишутся в CSV, так что
+ * разойтись они не могут.
  */
 const val AllCategories = "Все"
 
-/** Fixed set of recipe categories stored in the base. */
+/** Фиксированный набор категорий рецептов, хранимый в базе. */
 val RecipeCategories = listOf(
     "Завтраки",
     "Первое",
@@ -43,7 +44,7 @@ val RecipeCategories = listOf(
     "Прочее",
 )
 
-/** Values allowed in the "Единица измерения" column. */
+/** Допустимые значения столбца "Единица измерения". */
 val RecipeUnits = listOf(
     "г",
     "кг",

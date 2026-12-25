@@ -30,16 +30,16 @@ import com.sc.app.ui.theme.ScElevationRaised
 import com.sc.app.ui.theme.ScText
 
 /**
- * Shared header used by every screen: raised, rounded at the bottom, with the
- * navigation (hamburger) icon when a drawer is present.
+ * Общая шапка всех экранов: приподнятая, скруглённая снизу, с иконкой
+ * навигации (гамбургер), когда есть шторка.
  *
- * [onBackClick] turns the left button into a back arrow instead of a hamburger:
- * a screen pushed on top of another one (a recipe) goes back, not to the menu.
+ * [onBackClick] превращает левую кнопку в стрелку «назад» вместо гамбургера:
+ * экран, положенный поверх другого (рецепт), идёт назад, а не в меню.
  *
- * [note] is an extra word in brackets right after the title — the recipe screen
- * puts «(пересчитан)» there. The note sits on the title's baseline, so it reads
- * as a continuation of the same line; the title keeps its [ScText.screenTitle]
- * size whatever the note says.
+ * [note] — лишнее слово в скобках сразу после заголовка — экран рецепта ставит
+ * туда «(пересчитан)». Приписка сидит на базовой линии заголовка, поэтому
+ * читается как продолжение той же строки; сам заголовок остаётся размера
+ * [ScText.screenTitle], что бы ни было в приписке.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -52,16 +52,16 @@ fun ScTopAppBar(
 ) {
     TopAppBar(
         title = {
-            // Baseline alignment: a smaller note hangs on the same line as the
-            // title instead of sinking to its bottom edge.
+            // Выравнивание по базовой линии: мелкая приписка висит на той же
+            // строке, что и заголовок, а не уезжает к его нижнему краю.
             Row {
                 Text(
                     text = title,
                     style = ScText.screenTitle,
-                    // One line only: the actions on the right take their share of
-                    // the bar, and a wrapped title would not fit its height. The
-                    // title shrinks (with an ellipsis) rather than pushing the
-                    // note off the bar.
+                    // Только одна строка: правые действия забирают свою долю
+                    // ширины, и перенесённый заголовок не влез бы в высоту.
+                    // Заголовок сжимается (с многоточием), а не выдавливает
+                    // приписку из шапки.
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
@@ -71,8 +71,8 @@ fun ScTopAppBar(
                 if (note != null) {
                     Text(
                         text = " ($note)",
-                        // The ingredient role: the note is a label next to
-                        // the name, not fine print.
+                        // Роль ингредиента: приписка — это подпись рядом
+                        // с названием, а не мелкий шрифт.
                         style = ScText.listPositions,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -114,17 +114,17 @@ fun ScTopAppBar(
 }
 
 /**
- * An icon button on the right of the top bar (delete / edit / share on
- * «Рецепт»).
+ * Кнопка-иконка справа в верхней панели (удалить / править / поделиться
+ * на «Рецепте»).
  *
- * It looks exactly like the back arrow on the left: a bare black icon on the
- * bar's own surface, with no plate, no shadow and no circular ink well. It is
- * a plain clickable glyph rather than the M3 [IconButton], which would bring a
- * bounded ripple — the app has no ripple at all, so a press changes nothing
- * visually here, the same as on the back arrow.
+ * Выглядит точно как стрелка «назад» слева: голый чёрный глиф на той же
+ * поверхности панели, без плашки, без тени и без круглой заливки нажатия. Это
+ * просто кликабельный глиф, а не [IconButton] из M3, который принёс бы
+ * ограниченную рябь: ряби в приложении нет вообще, поэтому нажатие здесь
+ * визуально ничего не меняет — как и на стрелке «назад».
  *
- * Use it inside [ScTopAppBar]'s `actions`: the first icon is separated from
- * the bar's right edge and the next ones from each other by
+ * Используется внутри `actions` [ScTopAppBar]: первая иконка отделена от
+ * правого края панели, а следующие — друг от друга на
  * [ScDimens.TopBarActionGap].
  */
 @Composable
@@ -136,13 +136,13 @@ fun ScTopBarAction(
 ) {
     Box(
         modifier = modifier
-            // The stock 48 dp touch target of a bar icon: the box is what the
-            // finger hits, the glyph inside keeps its own size.
+            // Штатная 48 dp зона касания иконки панели: коробка — то, куда
+            // попадает палец, глиф внутри сохраняет свой размер.
             .size(ScDimens.TopBarTouchSize)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
-                // No ripple: a bare glyph answers a touch without painting
-                // anything on the bar.
+                // Без ряби: голый глиф откликается на касание, ничего
+                // не рисуя на панели.
                 indication = null,
                 role = Role.Button,
                 onClick = onClick,
@@ -153,8 +153,8 @@ fun ScTopBarAction(
             painter = painter,
             contentDescription = contentDescription,
             tint = MaterialTheme.colorScheme.onSurface,
-            // The glyph itself is the same size as the row icons — [ScDimens.TopBarIconSize],
-            // the 48 dp above is only the hit area.
+            // Сам глиф того же размера, что и иконки строк — [ScDimens.TopBarIconSize],
+            // а 48 dp выше — это только площадь касания.
             modifier = Modifier.size(ScDimens.TopBarIconSize),
         )
     }

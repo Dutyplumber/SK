@@ -9,8 +9,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.tooling.preview.Preview
 
 /**
- * Static vertical greyscale backdrop: near-white at the top, mid-grey at the
- * bottom. The app is light-only, so there is a single gradient.
+ * Статичный вертикальный серый фон: почти белый сверху, средне-серый снизу.
+ * Приложение только светлое, поэтому градиент один.
  */
 @Composable
 fun ScBackground(

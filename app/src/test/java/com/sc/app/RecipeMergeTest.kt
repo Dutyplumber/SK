@@ -8,8 +8,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Import merges, it does not replace: the rules for what happens to a recipe
- * that is added, changed, kept, or missing from the file.
+ * Импорт объединяет, а не заменяет: правила для рецепта, который добавлен,
+ * изменён, сохранён как есть или отсутствует в файле.
  */
 class RecipeMergeTest {
 
@@ -36,7 +36,7 @@ class RecipeMergeTest {
         assertEquals(1, result.added)
         assertEquals(0, result.changed)
         assertEquals(0, result.unchanged)
-        assertEquals(listOf("Блины", "Борщ"), result.recipes.map { it.title })
+        assertEquals(listOf("Блины", "Борщ"), result.recipes.map(Recipe::title))
     }
 
     @Test
@@ -66,7 +66,7 @@ class RecipeMergeTest {
 
     @Test
     fun recipe_missing_from_the_file_is_kept() {
-        // Only Борщ is in the file — Блины must survive.
+        // В файле только Борщ — Блины должны уцелеть.
         val result = mergeRecipes(current = listOf(blini, borsh), incoming = listOf(borsh))
 
         assertEquals(2, result.recipes.size)
@@ -80,13 +80,17 @@ class RecipeMergeTest {
     fun base_order_is_preserved_and_new_recipes_go_last() {
         val result = mergeRecipes(
             current = listOf(blini, borsh),
-            incoming = listOf(borsh, blini, Recipe(
-                id = "Салат",
-                title = "Салат",
-                category = "Салаты и закуски",
-                ingredients = listOf(Ingredient("Огурец", 1.0, "шт")),
-                description = "Нарезать.",
-            )),
+            incoming = listOf(
+                borsh,
+                blini,
+                Recipe(
+                    id = "Салат",
+                    title = "Салат",
+                    category = "Салаты и закуски",
+                    ingredients = listOf(Ingredient("Огурец", 1.0, "шт")),
+                    description = "Нарезать.",
+                ),
+            ),
         )
 
         assertEquals(listOf("Блины", "Борщ", "Салат"), result.recipes.map { it.title })

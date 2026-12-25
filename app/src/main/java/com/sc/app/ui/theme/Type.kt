@@ -6,10 +6,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
 /**
- * Material 3 type scale rendered in Nunito.
+ * Шкала шрифтов Material 3, набранная Nunito.
  *
- * Sizes follow the M3 baseline, but line heights are tightened a little because
- * Nunito has generous ascenders and reads loose at the default 1.6 ratio.
+ * Размеры следуют базовым значениям M3, но межстрочные интервалы чуть поджаты:
+ * у Nunito большие выносные элементы, и на стандартных 1.6 её строки читаются
+ * рыхло.
  */
 val AppTypography: Typography
     @androidx.compose.runtime.Composable
@@ -21,7 +22,7 @@ val AppTypography: Typography
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 54.sp,
                 lineHeight = 60.sp,
-                letterSpacing = (-0.5).sp
+                letterSpacing = (-0.5).sp,
             ),
             displayMedium = TextStyle(
                 fontFamily = family,

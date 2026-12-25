@@ -71,4 +71,51 @@ data class RecipeDraft(
             description.isBlank() &&
             ingredients.size == 1 &&
             ingredients.first() == IngredientDraft()
+
+    companion object {
+        /**
+         * Форма, заполненная существующим рецептом — вход редактора в режиме
+         * правки. Обратное к [toRecipe]: граммовка становится строкой поля,
+         * приведённой [roundToOneDecimal] (те же одна цифра после запятой,
+         * что и у пересчёта на «Рецепте»).
+         */
+        fun from(recipe: Recipe): RecipeDraft = RecipeDraft(
+            title = recipe.title,
+            category = recipe.category,
+            ingredients = recipe.ingredients.map { ingredient ->
+                IngredientDraft(
+                    name = ingredient.name,
+                    amount = formatDraftAmount(ingredient.amount),
+                    unit = ingredient.unit,
+                )
+            },
+            description = recipe.description,
+        )
+
+        /**
+         * Копия рецепта: та же форма, но к названию дописано «(копия)» —
+         * пользователь сохраняет похожий рецепт, а не правит исходный.
+         *
+         * Суффикс именно такой, как просил пользователь: «Название (копия)».
+         * Если и такое имя в базе занято — сохранить не даст обычная
+         * проверка уникальности (`add` → [RecipeDraft] форма покажет
+         * «Такое название уже есть»).
+         */
+        fun copyOf(recipe: Recipe): RecipeDraft =
+            from(recipe).copy(title = "${recipe.title}$COPY_SUFFIX")
+    }
+}
+
+/** Суффикс к имени рецепта-копии: «Блины» → «Блины (копия)». */
+private const val COPY_SUFFIX = " (копия)"
+
+/**
+ * Граммовка для поля редактора: целое — без дробной части («250»), дробное —
+ * с одним знаком после запятой («12.5»). Значение приходит из CSV-базы
+ * (`Double`), а поле вводит и показывает текст, так что округляем теми же
+ * правилами, что и пересчёт: [roundToOneDecimal].
+ */
+private fun formatDraftAmount(amount: Double): String {
+    val rounded = roundToOneDecimal(amount)
+    return if (rounded == rounded.toLong().toDouble()) rounded.toLong().toString() else rounded.toString()
 }
