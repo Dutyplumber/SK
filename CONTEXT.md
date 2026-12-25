@@ -76,20 +76,23 @@ app/src/main/java/com/sc/app/
     ├── PersistableCreateDocument.kt — свой контракт CreateDocument с persistable-грантом
     ├── components/
     │   ├── ScTopAppBar.kt    — шапка (hamburger или стрелка назад, note в скобках) + ScTopBarAction
-    │   ├── ScDrawer.kt       — свой drawer (без свайпа), анимация 300 ms
-    │   └── ScListItem.kt     — карточка-строка для списков (title/subtitle/trailing/onClick)
+    │   ├── ScDrawer.kt       — свой drawer (без свайпа), анимация 300 ms, DrawerEntry(under)
+    │   └── ScListItem.kt     — карточка-строка (title/subtitle/trailing/onClick); без подписи —
+    │                           та же высота, заголовок по центру (SingleLineTitle)
     ├── model/
     │   ├── Recipe.kt         — Recipe, Ingredient, RecipeCategories, RecipeUnits
     │   └── RecipeScaler.kt   — состояние пересчёта: RecipeState, scaleFactorFor,
     │                           roundToOneDecimal, formatAmount, filterAmountInput
     ├── screens/
     │   ├── Destination.kt    — @Serializable NavKey: StartKey, RecipeBaseKey, OptionsKey,
-    │   │                       RecipeDetailKey(recipeId: String)
+    │   │                       RecipeDetailKey(recipeId: String), RecipeEditorKey
     │   ├── Destinations.kt   — обёртки StartDestination, RecipeBaseDestination,
-    │   │                       RecipeDetailDestination, OptionsDestination
+    │   │                       RecipeDetailDestination, OptionsDestination,
+    │   │                       RecipeEditorDestination
     │   ├── StartScreen.kt    — «Старт»: одна карточка, логотип, три кнопки, подпись
-    │   ├── RecipeBaseScreen.kt — «База рецептов» (клик по карточке → рецепт)
+    │   ├── RecipeBaseScreen.kt — «База рецептов» (клик по карточке → рецепт, «+» → редактор)
     │   ├── RecipeDetailScreen.kt — «Рецепт» + RecipeNotFoundScreen
+    │   ├── RecipeEditorScreen.kt — «Новый рецепт» (пустой: только шапка + назад)
     │   └── OptionsScreen.kt  — «Опции»: размер текста + база рецептов
     └── theme/
         ├── Color.kt          — палитра (только light) + градиент + ScInputBackground + ScFabContainer
@@ -276,9 +279,10 @@ bodyMedium/labelLarge→ItemSubtitle, labelMedium/labelSmall→Caption) — чт
   - `Spacer(Modifier.weight(1f))`;
   - `Image(painterResource(R.drawable.sclogo), Modifier.size(LogoSize))` — справа.
   - **`LogoSize = 80.dp`** (константа в конце файла).
-- Пункты меню — `ScListItem` (title = label, subtitle = hint), **без подсветки выбранного** (просто кнопки; нажатие = просадка тени + белая заливка).
+- Пункты меню — `ScListItem` (title = label, **`subtitle = null`** — подписи скрыты; высота карточки та же, заголовок центрирован), **без подсветки выбранного** (просто кнопки; нажатие = просадка тени + белая заливка).
 - `Column` с пунктами имеет `padding(top = ScDimens.DrawerHeaderGap)` — воздух между шапкой и списком.
-- `ScDrawerEntries`: «Старт / Главный экран», «База рецептов / Поиск и категории», «Опции / Размер текста».
+- `ScDrawerEntries`: «Старт», «База рецептов», «Новый рецепт» (`under = RecipeBaseKey`), «Опции». Поле `hint` в `DrawerEntry` есть, но не показывается — вернуть подписи = `subtitle = entry.hint`.
+- **`DrawerEntry(key, label, hint, under: NavKey? = null)`** — `under` — экран, который кладётся под запись. Разделы (`under = null`) — `backStack.clear(); add(key)`; «Новый рецепт» — `clear(); add(RecipeBaseKey); add(RecipeEditorKey)` — «назад» ведёт на базу.
 - В самом низу листа — подпись `ANVstudio.SmallyCook` (`ScText.caption` с `lineHeight = fontSize`, `onSurfaceVariant`, по центру, `BottomCenter` в `Box(fillMaxSize)`, `StartFooterPadding`).
   Внимание: `ModalDrawerSheet` кладёт content в `Column` без `fillMaxHeight` — `weight(1f)`/`fillMaxHeight`/высота от `screenHeightDp` не работают (спейсер схлопывается, подпись 0×0 или на ~40 dp выше низа), поэтому подпись прибита `Alignment.BottomCenter`.
 
@@ -290,13 +294,14 @@ bodyMedium/labelLarge→ItemSubtitle, labelMedium/labelSmall→Caption) — чт
     (`RecipeDetailKey(lastRecipeId)`, id в DataStore, см. `lastRecipeId`), на кнопке — название
     рецепта или «Рецепт не выбран» (тогда кнопка disabled); «Опции» → `OptionsKey`;
     `backStack.clear()` — разделы «равны»;
-  - `RecipeBaseKey` → `RecipeBaseDestination(recipes, onMenuClick, onRecipeClick)`
+  - `RecipeBaseKey` → `RecipeBaseDestination(recipes, onMenuClick, onRecipeClick, onAddRecipeClick)` — «+» в шапке: `backStack.add(RecipeEditorKey)`
+  - `RecipeEditorKey` → `RecipeEditorDestination(onBackClick)` (пустой экран «Новый рецепт»)
   - `RecipeDetailKey(recipeId: String)` → `RecipeDetailDestination(recipe, onBackClick)`
     (рецепт ищется как `recipes.firstOrNull { it.id == key.recipeId }`,
     ненайден → `RecipeNotFoundScreen`)
   - `OptionsKey` → `OptionsDestination(...)`
 - Переход в рецепт: `backStack.add(RecipeDetailKey(recipe.id))`, назад — `removeLastOrNull()`.
-- Переход из меню: `backStack.clear(); backStack.add(entry.key)` — разделы «равны».
+- Переход из меню: `backStack.clear(); entry.under?.let { add(it) }; add(entry.key)` — разделы «равны», а «Новый рецепт» однаётся поверх базы.
 - `Recipe.id` = название рецепта (колонки id в CSV нет).
 
 ### Настройки (`SettingsRepository.kt`)
@@ -375,7 +380,7 @@ bodyMedium/labelLarge→ItemSubtitle, labelMedium/labelSmall→Caption) — чт
   «Опции» → `OptionsKey`; `backStack.clear()` — разделы «равны».
 
 ### «База рецептов» (`RecipeBaseScreen.kt`)
-- `ScTopAppBar("База рецептов", onMenuClick)`.
+- `ScTopAppBar("База рецептов", onMenuClick, actions = { Spacer(width(TopBarActionGap)); ScTopBarAction(Icons.Filled.Add, "Новый рецепт", onAddRecipeClick) })` — «+» в шапке открывает «Редактор».
 - `OutlinedTextField` поиск (placeholder «Поиск по названию или категории»),
   `textFieldColors()`, `shape = RoundedCornerShape(ScDimens.InputFieldRadius)`, `textStyle = ScText.itemTitle`.
 - Ряд чипов категорий — **`ScPressSurface` + `ScPressLabel`** (не `FilterChip`); первый чип — `Все`.
@@ -398,8 +403,8 @@ bodyMedium/labelLarge→ItemSubtitle, labelMedium/labelSmall→Caption) — чт
   (`Удалить` ‒ «Отмена») → «Точно удалить?» (`Точно удалить` ‒ «Отмена») →
   `RecipeRepository.delete(recipe.id)` + `backStack.removeLastOrNull()`; состояние —
   `DeleteStep { None, First, Second }`;
-  **Редактировать рецепт** (`Icons.Filled.Edit`) → `onEditClick` (заглушка, экрана редактора
-  пока нет); **Поделиться рецептом** (`Icons.Filled.Share`) → `onShareClick` (заглушка).
+  **Редактировать рецепт** (`Icons.Filled.Edit`) → `onEditClick` (заглушка; вход в «Редактор»
+  из шапки рецепта ещё не подключён); **Поделиться рецептом** (`Icons.Filled.Share`) → `onShareClick` (заглушка).
   Удаление пишет файл базы сразу и необратимо.
 - Список ингредиентов — **одна `ScCard`**, строки `IngredientRow` разделены
   пунктирным `IngredientDivider` (нарисован в `drawBehind`, штрихи
@@ -426,6 +431,15 @@ bodyMedium/labelLarge→ItemSubtitle, labelMedium/labelSmall→Caption) — чт
   (вертикально), `NameDialog` — без кнопок, тап снаружи закрывает.
 - `RecipeNotFoundScreen` — когда рецепта по ключу уже нет в базе.
 
+### «Редактор» (`RecipeEditorScreen.kt`)
+- Пока **пустой**: `ScTopAppBar("Новый рецепт", onBackClick)` + пустой `Box(fillMaxSize)` под ней.
+- Вход: пункт меню «Новый рецепт» (`DrawerEntry(RecipeEditorKey, under = RecipeBaseKey)`) —
+  стек `[База рецептов, Редактор]`, назад → база; и «+» (`ScTopBarAction(Icons.Filled.Add)`,
+  `contentDescription = "Новый рецепт"`) справа в шапке базы — `backStack.add(RecipeEditorKey)`.
+
+### «База рецептов» — «+» в шапке
+- В `ScTopAppBar` базы: `actions = { Spacer(width(TopBarActionGap)); ScTopBarAction(Icons.Filled.Add, "Новый рецепт", onAddRecipeClick) }` —
+  та же иконка без подложки и тот же зазор, что у действий в шапке «Рецепта».
 ## Тесты / сборка / CI
 
 - `./gradlew :app:assembleDebug`, `./gradlew :app:testDebugUnitTest` — **43 юнит-теста**, зелёные:
@@ -435,11 +449,15 @@ bodyMedium/labelLarge→ItemSubtitle, labelMedium/labelSmall→Caption) — чт
 
 ## Состояние git (на момент паузы)
 
-- **Последний коммит:** `07a2f93` «Recipe base: CSV import/export, recipe detail screen, unified press language» — 24 файла, +2552/−144. Он ещё не запушен в origin (сделать `git push`).
-- Предыдущие: `baf3490` (контекст), `4e47058` (press feedback), `802bcf8` (Options/Navigation3/DataStore).
+- **Последний коммит:** `1567f8e` «Rename Sk to Sc, new launcher icon, recipe editor screen with entry points, drawer rows without subtitles» — 85 файлов, +1388/−812, **запушен** (`main` == `origin/main`).
+- Предыдущие: `d044c2f`, `07a2f93` (контекст), `baf3490`, `4e47058`, `802bcf8`.
+- **Sk → Sc отработан полностью**: пакет `com.sk.app` → `com.sc.app`, файлы `SkDimens/SkElevation/SkPress/SkDrawer/SkListItem/SkTopAppBar` → `Sc*`, `SkBaseAssetTest` → `ScBaseAssetTest`. В новых файлах — только `Sc`.
+- **Новая иконка лаунчера**: `res/mipmap-*/scicon*.webp` (+ `scicon_foreground.webp`, `mipmap-anydpi-v26/scicon.xml`/`scicon_round.xml`), старые `ic_launcher*` удалены; в манифесте `@mipmap/scicon` / `@mipmap/scicon_round`. `app/src/main/scicon-playstore.png` — исходник для Play.
+- **Имя проекта**: `settings.gradle.kts` `rootProject.name = "sc"` и `.idea/.name` = `sc` (было `SCtest`); модуль в IDE — `sc.app`.
 - В Android Studio файлы могут быть помечены красным/коричневым — это «изменён», а не ошибка.
-- Неиспользуемый `res/drawable/sclogosolid.jpg` — для будущего стартового экрана, не подключать.
-- Папка `incoming/` (исходники логотипов) лежит в корне — если не нужна, удалить/добавить в `.gitignore`.
+- Неиспользуемый `res/drawable/sclogosolid.jpg` — для стартового экрана; сейчас он задействован на «Старте», не удалять.
+- Папка `incoming/` (исходники логотипов) лежит в корне и не отслеживается git — если не нужна, удалить/добавить в `.gitignore`.
+- `local.properties` в `.gitignore`; в git его нет (не пушить).
 
 ## История откатов (чтобы не наступить дважды)
 
@@ -455,7 +473,8 @@ bodyMedium/labelLarge→ItemSubtitle, labelMedium/labelSmall→Caption) — чт
 
 - **Удаление рецепта** — через импорт нельзя (слияние не удаляет). Теперь есть иконка удаления в шапке рецепта (с подтверждением, пишет файл).
 - **Стартовый экран** с `sclogosolid.jpg` — сделан (`StartScreen.kt`), см. «Старт».
-- **Иконки** — сейчас `Menu`, `Edit`, `Refresh`, `ArrowBack` из `material-icons-core`; галочка своя (Canvas).
+- **Иконки** — `Menu`, `Edit`, `Refresh`, `ArrowBack`, `Delete`, `Share`, `Add` из `material-icons-core`; галочка своя (Canvas). `Icons.Filled.Add` проверена — в `material-icons-core` есть, зависимость не нужна.
+- **Экран «Редактор»** — пустой (`RecipeEditorScreen.kt`), дальше — форма нового рецепта.
 - `LogoSize` в dp — логотип **не** масштабируется вместе с размером текста.
 - Drawer: свайпа нет (сознательно), закрытие — по Back/скрим-тап.
 - Выгрузка на Google Диск создаёт Google-документ, не CSV — поведение Drive, не наше.
