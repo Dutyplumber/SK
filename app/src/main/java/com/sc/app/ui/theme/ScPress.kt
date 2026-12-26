@@ -18,6 +18,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Dp
 
 /**
  * Единственный отклик на нажатие в приложении, общий для всего нажимаемого,
@@ -49,6 +50,11 @@ import androidx.compose.ui.semantics.Role
  * [containerColor] переопределяет заливку в покое — плавающая кнопка «Сброс»
  * единственный не серый элемент. Нажатая поверхность всё равно белеет: это
  * тон приложения «вы это трогаете».
+ *
+ * [elevationRaised] / [elevationPressed] — высота поверхности в покое и в
+ * момент нажатия/выбора. Дефолты — общие токены [ScElevationRaised] и
+ * [ScElevationPressed] (одна шкала на весь экран); переопределять их стоит
+ * точечно, когда у элемента своя роль — например у чекбокса.
  */
 @Composable
 fun ScPressSurface(
@@ -62,6 +68,8 @@ fun ScPressSurface(
         horizontal = ScDimens.ChipPaddingH,
         vertical = ScDimens.ChipPaddingV,
     ),
+    elevationRaised: Dp = ScElevationRaised,
+    elevationPressed: Dp = ScElevationPressed,
     onClick: () -> Unit,
     content: @Composable () -> Unit,
 ) {
@@ -72,7 +80,7 @@ fun ScPressSurface(
     Box(
         modifier = modifier
             .scShadow(
-                elevation = if (lit) ScElevationPressed else ScElevationRaised,
+                elevation = if (lit) elevationPressed else elevationRaised,
                 shape = shape,
             )
             .clip(shape)

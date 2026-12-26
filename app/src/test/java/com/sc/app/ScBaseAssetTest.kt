@@ -1,6 +1,7 @@
 package com.sc.app
 
 import com.sc.app.data.RecipeCsv
+import com.sc.app.ui.model.RecipeCategories
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -31,18 +32,22 @@ class ScBaseAssetTest {
     }
 
     @Test
-    fun asset_is_a_valid_base_with_one_demo_recipe() {
+    fun asset_is_a_valid_base_with_recipes() {
         val recipes = RecipeCsv.decode(asset.readText())
 
-        assertEquals(1, recipes.size)
-        val demo = recipes.single()
-        assertTrue(demo.title.isNotBlank())
-        assertEquals("Завтраки", demo.category)
-        // Сколько ингредиентов — дело самого ассета: это демо-рецепт,
-        // и список может расти; важно, что он разбирается и в нём есть
-        // хотя бы один ингредиент.
-        assertTrue(demo.ingredients.isNotEmpty())
-        assertTrue(demo.description.isNotBlank())
+        // Сколько рецептов — дело самого ассета: база наполняется из таблицы
+        // и меняется целиком; важно, что файл разбирается и каждый рецепт
+        // полный: есть категория из списка, ингредиенты и описание.
+        assertTrue(recipes.isNotEmpty())
+        recipes.forEach { recipe ->
+            assertTrue("пустое название: ${recipe.title}", recipe.title.isNotBlank())
+            assertTrue(
+                "неизвестная категория «${recipe.category}» у ${recipe.title}",
+                recipe.category in RecipeCategories,
+            )
+            assertTrue("нет ингредиентов: ${recipe.title}", recipe.ingredients.isNotEmpty())
+            assertTrue("пустое описание: ${recipe.title}", recipe.description.isNotBlank())
+        }
     }
 
     @Test
@@ -52,16 +57,24 @@ class ScBaseAssetTest {
             .split("\r\n")
             .filter { it.isNotBlank() }
 
-        // Строки ингредиентов не несут название/категорию/описание — они
-        // наследуют их от строки выше (см. RecipeCsv.decode).
-        rows.drop(2).forEach { row ->
-            assertTrue("ingredient row repeats the recipe fields: $row", row.startsWith(",,"))
+        // Строка с названием открывает новый рецепт (его поля записаны один
+        // раз), а строки остальных его ингредиентов начинаются с двух
+        // пустых ячеек — они наследуют поля сверху (см. RecipeCsv.decode).
+        var recipeRows = 0
+        var ingredientRows = 0
+        rows.drop(1).forEach { row ->
+            if (row.startsWith(",,")) {
+                ingredientRows++
+            } else {
+                recipeRows++
+            }
         }
-        // Значит, колонка описания заполнена ровно в одной строке: в первой,
-        // единственной, что начинается с названия рецепта. Само название —
-        // дело ассета (оно меняется вместе с демо), поэтому берём его из
-        // разобранного файла, а не хардкодим.
-        val title = RecipeCsv.decode(asset.readText()).single().title
-        assertEquals(1, rows.drop(1).count { it.startsWith("$title,") })
+
+        // Сколько рецептов — дело самого ассета; важно, что строк с полями
+        // рецепта ровно столько, сколько рецептов разобрал кодек, а
+        // остальные строки — ингредиенты без повторов полей.
+        val decoded = RecipeCsv.decode(asset.readText())
+        assertEquals(decoded.size, recipeRows)
+        assertEquals(decoded.sumOf { it.ingredients.size } - decoded.size, ingredientRows)
     }
 }

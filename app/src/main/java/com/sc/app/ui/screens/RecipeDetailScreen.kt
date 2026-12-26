@@ -61,6 +61,7 @@ import com.sc.app.ui.model.filterAmountInput
 import com.sc.app.ui.model.formatAmount
 import com.sc.app.ui.model.scaleFactorFor
 import com.sc.app.ui.theme.ScCard
+import com.sc.app.ui.theme.ScCheckBoxIdle
 import com.sc.app.ui.theme.ScDimens
 import com.sc.app.ui.theme.ScFabContainer
 import com.sc.app.ui.theme.ScPressSurface
@@ -253,7 +254,6 @@ fun RecipeDetailScreen(
         recipe.ingredients.getOrNull(index)?.let { ingredient ->
             AmountDialog(
                 ingredient = ingredient,
-                state = state,
                 onDismiss = { editingIndex = null },
             ) { newAmount ->
                 val factor = scaleFactorFor(ingredient.amount, newAmount)
@@ -659,15 +659,22 @@ private fun IngredientDivider() {
 private fun CheckBoxButton(checked: Boolean, onClick: () -> Unit) {
     ScPressSurface(
         selected = checked,
-        shape = RoundedCornerShape(ScDimens.ChipRadius),
+        // Скругление чекбокса своё, не общий ChipShape (см. CheckBoxRadius).
+        shape = RoundedCornerShape(ScDimens.CheckBoxRadius),
         onClick = onClick,
         contentPadding = PaddingValues(ScDimens.CheckBoxPadding),
+        // Заливка ненажатого чекбокса своя: маленькая квадратная плашка в
+        // строке рецепта, ей не обязательно быть в тон общей `surface`.
+        containerColor = ScCheckBoxIdle,
+        // Тень у чекбокса своя — не как у чипов и кнопок (см. CheckBoxElevation*).
+        elevationRaised = ScDimens.CheckBoxElevationRaised,
+        elevationPressed = ScDimens.CheckBoxElevationPressed,
     ) {
         if (checked) {
             val color = MaterialTheme.colorScheme.onSurface
             Canvas(
                 modifier = Modifier
-                    .size(ScDimens.DetailIconSize)
+                    .size(ScDimens.CheckBoxSize)
                     // Галочка — это контент: скажем об этом, чтобы скринридеры о неё объявили.
                     .semantics { contentDescription = "Добавлено" },
             ) {
@@ -696,7 +703,7 @@ private fun CheckBoxButton(checked: Boolean, onClick: () -> Unit) {
             }
         } else {
             // Пустой бокс сохраняет тот же размер, что и отмеченный.
-            Spacer(Modifier.size(ScDimens.DetailIconSize))
+            Spacer(Modifier.size(ScDimens.CheckBoxSize))
         }
     }
 }
@@ -716,13 +723,13 @@ private fun NameDialog(name: String, onDismiss: () -> Unit) {
 }
 
 /**
- * Спрашивает новую граммовку одного ингредиента и показывает, что в рецепте
- * сейчас, чтобы пользователь правил от известного значения.
+ * Спрашивает новую граммовку одного ингредиента. Старое значение
+ * подсказывается прямо в поле ввода (подсказка), чтобы пользователь правил
+ * от известного числа.
  */
 @Composable
 private fun AmountDialog(
     ingredient: Ingredient,
-    state: RecipeState,
     onDismiss: () -> Unit,
     onConfirm: (Double) -> Unit,
 ) {
@@ -739,21 +746,22 @@ private fun AmountDialog(
     ScDialog(onDismissRequest = onDismiss) {
         DialogText(ingredient.name, style = DialogTitle)
         DialogText(
-            "Сейчас в рецепте: ${ingredient.amountLabel(state.scale)}",
+            "Введите новое количество:",
             style = DialogBody,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        DialogText(
-            "Сколько ${ingredient.unit} нужно?",
-            style = DialogBody,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MaterialTheme.colorScheme.onSurface,
         )
         ScTextField(
             value = text,
             // Поле принимает только то, чем может быть вес: цифры, не больше четырёх,
             // один десятичный знак, без знака.
             onValueChange = { text = filterAmountInput(text, it) },
-            textStyle = DialogBody,
+            // Одна роль на всё поле, как в поиске на «Базе рецептов»:
+            // подсказка и вводимое число набраны одним стилем (Позиции).
+            textStyle = ScText.listPositions,
+            // Пока поле пустое (после фокуса), подсказкой светится старое
+            // значение — чёрным.
+            placeholder = formatAmount(ingredient.amount),
+            placeholderColor = MaterialTheme.colorScheme.onSurface,
             keyboardType = KeyboardType.Decimal,
             modifier = Modifier
                 .fillMaxWidth()

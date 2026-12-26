@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,7 +42,8 @@ import com.sc.app.ui.theme.ScPlaceholder
  * вырасти, вмещая перенос строки (до [maxLines]).
  *
  * [textStyle] — роль ввода (см. «Роли текста по экранам»), [placeholder] —
- * текст до ввода, цветом [placeholderColor] (по умолчанию `onSurfaceVariant`);
+ * текст до ввода, цветом [placeholderColor] (по умолчанию [ScPlaceholder]),
+ * стилем [placeholderStyle] (по умолчанию — как [textStyle]);
  * пока поле в фокусе, подсказка убирается (как у M3-поля).
  */
 @Suppress("DEPRECATION")
@@ -61,18 +61,34 @@ fun ScTextField(
     keyboardType: KeyboardType = KeyboardType.Text,
     contentDescription: String? = null,
     placeholderColor: Color = ScPlaceholder,
+    // Стиль подсказки: по умолчанию — тот же, что у вводимого текста;
+    // переопределяют, когда подсказка — другая текстовая роль.
+    placeholderStyle: TextStyle? = null,
 ) {
     // Пока поле в фокусе, подсказка убирается: как у M3-поля — она не мешает
     // набирать и не путается с пустым значением.
     var focused by remember { mutableStateOf(false) }
+    // Подсказка рисуется самим текстовым полем, а не отдельным `Text`:
+    // только так у неё гарантированно та же толщина и отрисовка вариативного
+    // шрифта, что и у любого другого текста приложения (у отдельного `Text`
+    // с `placeholderStyle` вес оказывался тоньше).
+    val showPlaceholder = value.isEmpty() && !focused && placeholder != null
+    val effectiveStyle = if (showPlaceholder) {
+        (placeholderStyle ?: textStyle).copy(color = placeholderColor)
+    } else {
+        textStyle.copy(color = MaterialTheme.colorScheme.onSurface)
+    }
 
     BasicTextField(
-        value = value,
-        onValueChange = onValueChange,
+        // Пока подсказка видна, вводимый текст — это он и есть: строку рисует
+        // тот же BasicTextField, и вводить в него нельзя (readOnly).
+        value = if (showPlaceholder) placeholder else value,
+        onValueChange = { if (!showPlaceholder) onValueChange(it) },
         enabled = enabled,
+        readOnly = showPlaceholder,
         singleLine = singleLine,
         maxLines = maxLines,
-        textStyle = textStyle.copy(color = MaterialTheme.colorScheme.onSurface),
+        textStyle = effectiveStyle,
         keyboardOptions = ScKeyboardOptions.copy(keyboardType = keyboardType),
         cursorBrush = SolidColor(MaterialTheme.colorScheme.onSurface),
         modifier = modifier
@@ -96,13 +112,6 @@ fun ScTextField(
                     ),
                 contentAlignment = Alignment.CenterStart,
             ) {
-                if (value.isEmpty() && !focused && placeholder != null) {
-                    Text(
-                        text = placeholder,
-                        style = textStyle,
-                        color = placeholderColor,
-                    )
-                }
                 innerTextField()
             }
         },

@@ -28,7 +28,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -406,9 +405,12 @@ fun RecipeEditorScreen(
                 )
             }
 
-            // Место под круглую кнопку «Сохранить»: последний блок не должен
-            // уплывать под неё.
-            Spacer(Modifier.height(ScDimens.FabScrollGap))
+            // Место под столбик круглых кнопок («плюс» и «Сохранить»): без него
+            // последние строки описания упираются в кнопки и выше не поднимаются.
+            // [ScDimens.EditorFabScrollGap] считает две кнопки, зазор между ними
+            // и воздух до карточки — обычный [ScDimens.FabScrollGap] рассчитан
+            // на одну кнопку «Сброс».
+            Spacer(Modifier.height(ScDimens.EditorFabScrollGap))
         }
     }
 

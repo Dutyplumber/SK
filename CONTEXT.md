@@ -44,7 +44,8 @@ Android-приложение-справочник рецептов. Три эк�
 Название приложения и бренд — «Смоля кухня» (в шапке меню слово «Меню» и логотип).
 
 **Наружная база данных** — CSV `sc_base.csv` в `filesDir/sc_base/`; при первом
-запуске копируется из `assets/sc_base.csv` (шапка + один демо-рецепт «Блины»).
+запуске копируется из `assets/sc_base.csv` (**30 рецептов**, 176 ингредиентов —
+разобраны из таблицы Google Sheets, см. «База рецептов (CSV)»).
 Выгрузка/загрузка — через системный файлпикер.
 
 ## Стек и версии
@@ -84,7 +85,8 @@ app/src/main/java/com/sc/app/
     │   ├── ScListItem.kt     — карточка-строка: только title (+onClick); subtitle/trailing удалены,
     │   │                       `maxLines = 2`, высота — `ScDimens.ListItemPaddingV`
     │   └── ScTextField.kt    — своё поле ввода (BasicTextField + decorationBox): высота `FieldHeight`,
-    │                           плейсхолдер `ScPlaceholder` (скрыт в фокусе), `ScKeyboardOptions`
+    │                           плейсхолдер `ScPlaceholder` (скрыт в фокусе), `ScKeyboardOptions`,
+    │                           `placeholderStyle` (своя текстовая роль подсказки)
     ├── ScAutoScroll.kt     — scBringCursorIntoView, scBringIntoViewOnFocus, rememberImeVisible/BottomPx,
     │                           ImplicitBlurOnImeHide
     ├── model/
@@ -136,6 +138,7 @@ app/src/main/java/com/sc/app/
 | `ScInputBackground` (поля ввода) | **`#FFFFFF`**, без рамки |
 | **`ScPressedPeach`** (единственный акцент, белый) | **`#FFFFFF`** |
 | `ScPressedContainer` | синоним `ScPressedPeach` — заливка нажатой/выбранной поверхности |
+| **`ScCheckBoxIdle`** (пустой чекбокс) | **`#F2F2F2`** — свой тон, чуть светлее `surface` |
 | **`ScFabContainer`** (круглая кнопка «Сброс», карандаш) | **`#B57A63`** — единственное цветное пятно в приложении |
 
 `ScPressedPeach` / `ScPressedContainer` (`#FFFFFF`) используется:
@@ -149,6 +152,10 @@ app/src/main/java/com/sc/app/
 
 `ScFabContainer` (`#B57A63`) — приглушённый кирпич: им же тонирован
 карандаш  в строке изменённого ингредиента (`Icons.Filled.Edit`).
+
+`ScCheckBoxIdle` (`#F2F2F2`) — заливка **пустого** чекбокса (когда `selected = false`):
+отдельный от общей `surface` (`#E9E9E9`), передан в `ScPressSurface(containerColor = ...)`
+в `CheckBoxButton`. В отмеченном/нажатом состоянии всё равно побеждает `ScPressedContainer`.
 
 ### Нажатие (press feedback) — БЕЗ ripple, один язык на всё
 
@@ -247,9 +254,12 @@ Ripple в приложении выключен глобально (`LocalRipple
 
 | Токен | Значение |
 |---|---|
-| `DetailIconSize` | 22.dp — карандаш и чекбокс |
+| `DetailIconSize` | 22.dp — карандаш (в строке ингредиента) |
 | `CheckTickStroke` | **3.dp** — толщина штриха нарисованного плюсика в чекбоксе |
-| `CheckBoxPadding` | 2.dp — внутренний паддинг чекбокса |
+| `CheckBoxPadding` | 2.dp — внутренний паддинг чекбокса (плашка = `CheckBoxSize` + 2×padding) |
+| `CheckBoxSize` | **16.dp** — сторона квадрата чекбокса (своя, не `DetailIconSize`) |
+| `CheckBoxRadius` | **6.dp** — скругление чекбокса (своё, не `ChipRadius`) |
+| `CheckBoxElevationRaised` / `CheckBoxElevationPressed` | **4 / 4 dp** — тень чекбокса, своя шкала |
 | `IngredientNameMaxWidth` | 180.dp — предел ширины названия |
 | `IngredientNameMaxLines` | 3 — до трёх строк, дальше `…` |
 | `IngredientDividerThickness` | 3.dp |
@@ -257,7 +267,10 @@ Ripple в приложении выключен глобально (`LocalRipple
 | `IngredientDividerStart` / `End` | 55 / 0 dp — отступы линии от краёв (от паддинга карточки) |
 | `AmountTapPaddingH/V` | 8 / 4 dp — область нажатия на граммовку |
 | `FabPadding` / `FabIconSize` | 16 / 28 dp — круглая кнопка «Сброс» |
-| `FabScrollGap` | 96.dp — доп. скролл внизу, чтобы FAB не закрывал строки |
+| `FabSize` | `FabIconSize + FabPadding*2` = 60 dp — высота одной FAB |
+| `FabGap` | 12.dp — зазор между двумя FAB в столбике (редактор) |
+| `FabScrollGap` | 96.dp — доп. скролл внизу «Рецепта», чтобы FAB не закрывал строки |
+| `EditorFabExtraGap` / `EditorFabScrollGap` | **108 dp / 264 dp** — место под столбик FAB в редакторе (`FabSize*2 + FabGap + EditorFabExtraGap`) |
 | `TopBarIconSize` / `TopBarTouchSize` / `TopBarActionGap` | 22 / 48 / 12 dp — иконки действий в шапке (глиф 22 dp в тач-цели 48 dp) |
 
 Токены экрана «Старт»:
@@ -283,7 +296,7 @@ Ripple в приложении выключен глобально (`LocalRipple
 - **`ScListItem(title, onClick, containerColor)`** — `ScCard` + `Row`, **только заголовок** (`ScText.listPositions`); `subtitle`/`trailing` и `SingleLineTitle` удалены; `maxLines = 2`, `overflow = Ellipsis`, отступ по вертикали — `ScDimens.ListItemPaddingV`.
 - **`ScTopAppBar(title, onMenuClick, onBackClick, note, actions)`** — raised, скругление снизу 20 dp; `onBackClick` заменяет гамбургер на стрелку (`painterResource(R.drawable.sc_ic_arrow_back)`), меню — `sc_ic_menu`; `note` — слово в скобках right после названия на той же базовой линии (`alignByBaseline()`), `ScText.listPositions`, например «(пересчитан)». Заголовок — **одна строка**, при нехватке ширины обрезается многоточием (`weight(1f, fill = false)`), чтобы не выдавить `actions`.
 - **`ScTopBarAction(painter: Painter, contentDescription, onClick)`** — иконка-действие справа в шапке: голая иконка без подложки/тени/рипла (`Box` 48 dp с `clickable(indication = null)`, внутри `Icon(painter)` размером `TopBarIconSize` 22 dp), между иконками — `TopBarActionGap`. Принимает `Painter`, не `ImageVector` (с переходом на свои drawable).
-- **`ScPressSurface(modifier, shape, selected, enabled, containerColor, role, contentPadding, onClick, content)`** и **`ScPressLabel(text)`** — см. «Нажатие». Чипы, кнопки, FAB, диалоговые кнопки, чекбокс.
+- **`ScPressSurface(modifier, shape, selected, enabled, containerColor, role, contentPadding, elevationRaised, elevationPressed, onClick, content)`** и **`ScPressLabel(text)`** — см. «Нажатие». Чипы, кнопки, FAB, диалоговые кнопки, чекбокс. `elevationRaised/elevationPressed` — по дефолту `ScElevationRaised/Pressed`, переопределяет чекбокс (`CheckBoxElevation*`).
 - **`scPressArea(onClick)`** — модификатор для текста внутри карточки (имя ингредиента, граммовка).
 - **`ScTextField(...)`** — своё поле ввода (см. «Поля ввода»). Заменил `OutlinedTextField` везде;
   `textFieldColors()` удалён (белое окно рисуется в decorationBox компонента).
@@ -448,16 +461,20 @@ Ripple в приложении выключен глобально (`LocalRipple
   `maxWidth = IngredientNameMaxWidth`, тап → `NameDialog` с полным названием) →
   карандаш `painterResource(sc_ic_edit)` цвета `ScFabContainer` (если его правили) →
   `Spacer(weight 1f)` → граммовка (`scPressArea` → `AmountDialog`).
-- Чекбокс — `ScPressSurface` с `selected = checked`; вместо галочки — **нарисованный вручную плюсик**
+- Чекбокс — `ScPressSurface` с `selected = checked`, своим `CheckBoxRadius`, `CheckBoxSize`,
+  `CheckBoxElevation*` и заливкой пустого `ScCheckBoxIdle`; вместо галочки — **нарисованный вручную плюсик**
   (`Canvas` + `Path` + `Stroke(CheckTickStroke)`, перекладины `0.28..0.72` — укороченные крылья,
   круглые концы); `contentDescription = "Добавлено"`.
   Отмеченный ингредиент зачёркивается `TextDecoration.LineThrough`.
 - **Пересчёт** (`RecipeScaler.kt`): тап по граммовке → `AmountDialog`
-  («Сейчас в рецепте: …», поле ввода; при фокусе поле чистится) →
+  («Введите новое количество:», поле ввода; при фокусе поле чистится) →
   `scaleFactorFor(amount, newAmount)` → масштабируется **весь рецепт**
   (`RecipeState.scale`, `editedIndex`), все значения → `roundToOneDecimal`.
   «шт» округляются до целых, дробные — одна цифра после запятой.
   Ввод в поле: `filterAmountInput` — ≤ 4 цифр, ≤ 1 знак после запятой, знак не принимается.
+  В `AmountDialog` поле — `ScTextField` с `textStyle = ScText.listPositions`,
+  `placeholder = formatAmount(ingredient.amount)`, `placeholderColor = onSurface` (чёрный);
+  подсказка = старое число (чёрное, та же роль, что ввод); две фразы «Сейчас в рецепте…» и «Сколько…» — удалены.
 - `RecipeState` живёт в back-stack-записи (не сохраняется — выходишь из рецепта,
   всё сброшено). `hasChanges` / `isScaled`.
 - **«Сброс»** — круглая `ResetFab` (FAB в `Scaffold.floatingActionButton`, `CircleShape`,
@@ -552,8 +569,16 @@ Ripple в приложении выключен глобально (`LocalRipple
 - Окно — [ScInputBackground] + `InputFieldRadius`; внутренние отступы `FieldInnerPaddingH` (16) /
   `FieldInnerPaddingV` (6); тона `FieldHeight` не касаются.
 - Параметры: `value`/`onValueChange`, `placeholder` (цвет `placeholderColor`, дефолт —
-  токен `ScPlaceholder` = `#B4B4B4`), `textStyle`, `singleLine`, `maxLines`, `enabled`,
+  токен `ScPlaceholder` = `#B4B4B4`), `placeholderStyle` (роль текста подсказки; по
+  умолчанию — как `textStyle`), `textStyle`, `singleLine`, `maxLines`, `enabled`,
   `height`, `keyboardType` (дефолт `Text`), `contentDescription`.
+- **Как рисуется подсказка:** не отдельным `Text`, а тем же `BasicTextField` — пока
+  `value.isEmpty() && !focused`, в поле передаётся `placeholder` (`readOnly = true`),
+  и `textStyle` = `placeholderStyle ?: textStyle`; иначе — `value`.
+  Так у подсказки та же отрисовка вариативного Wix, что и у любого текста
+  приложения (отдельный `Text` с `placeholderStyle` давал тоньше вес).
+  Важно: для идентичного вида в диалоге граммовки `textStyle` = `placeholderStyle` =
+  `ScText.listPositions` (одна роль — как в поиске на «Базе рецептов»).
 - **Фокус:** `onFocusChanged` → `focused`; плейсхолдер виден только когда
   `value.isEmpty() && !focused` (как у M3-поля).
 - Связь с `ScKeyboardOptions` — внутри компонента (автозамены/орфографии нет) —
@@ -579,6 +604,8 @@ Ripple в приложении выключен глобально (`LocalRipple
   пусто — `main`; шапка — `screenTitle`.
 - **Рецепт**: шапка `screenTitle`; название рецепта — `recipeTitle`; имя/граммовка ингредиента —
   `listPositions`; описание — `main` (Justify); диалоги: заголовок `screenTitle`, тело `main`, кнопки `buttons`.
+  **AmountDialog**: поле — `textStyle = listPositions`, `placeholder = listPositions`,
+  `placeholderColor = onSurface` (чёрный); «Введите новое количество:» — `main`.
 - **Редактор**: шапка `screenTitle`; поле названия — ввод **`recipeTitle`** (как заголовок на «Рецепте») / placeholder `main`;
   имя ингредиента и граммовка — ввод `listPositions` / placeholder `main`; `UnitField` — `listPositions`;
   описание — `main` + `TextAlign.Justify` (как на «Рецепте»); диалог «Единица измерения» —
@@ -592,13 +619,24 @@ Ripple в приложении выключен глобально (`LocalRipple
 - `./gradlew :app:assembleDebug`, `./gradlew :app:testDebugUnitTest` — **50 юнит-тестов**, зелёные:
   `RecipeCsvTest`, `RecipeMergeTest`, `RecipeScalerTest`, `RecipeDraftTest`, `ScBaseAssetTest` (+ `ExampleUnitTest`).
   В `RecipeDraftTest` — `RecipeDraft.from`/`toRecipe` (round-trip без потерь) и `copyOf` (суффикс « (копия)», новый id).
+  **`ScBaseAssetTest` переписан** под многорецептную базу: ассет должен разбираться, у каждого
+  рецепта непустые название/описание/ингредиенты и категория из `RecipeCategories`; плюс
+  проверка fill-down (строк с полями ровно столько, сколько рецептов разобрал кодек).
 - GitHub Actions: `.github/workflows/build.yml` — JDK 25, `android-actions/setup-android@v3` ставит `platforms;android-37.2`, `build-tools;36.0.0`, `platform-tools`; затем `assembleDebug` + `testDebugUnitTest`.
 - Репозиторий: `https://github.com/Dutyplumber/SK.git`, ветка `main`, **публичный**. Правило защиты ветки создано, но владелец его обходит (push напрямую работает).
 
 ## Состояние git (на момент паузы)
 
-- **Рабочее дерево чистое**, `HEAD` = `origin/main` = `c463627`. Вся сессия (анимированный фон,
-  `ScTextField`, прозрачность шапки и т.п.) откатилась или вошла в `c463627`.
+- **Рабочее дерево чистое**, `HEAD` = `origin/main` = `cf1f8d7`.
+- **Коммит «База рецептов — сборка из таблицы, чекбокс и диалог граммовки»:**
+  - ассет `sc_base.csv` — **30 рецептов, 176 ингредиентов** (был один явный «Блины»);
+  - `RecipeCategories` += **«Напитки»**; «Энергочай» — в них;
+  - чекбокс получил свои токены: `CheckBoxSize`, `CheckBoxRadius`, `CheckBoxElevationRaised/Pressed`,
+    `ScCheckBoxIdle`; `ScPressSurface` — новые параметры `elevationRaised/elevationPressed`;
+  - `ScTextField`: `placeholderStyle` вместо `placeholderWeight`, подсказка рисуется самим полем;
+  - `AmountDialog`: «Введите новое количество:», поле `listPositions`, подсказка = старое число, белая плотность; `state` убран;
+  - редактор: `EditorFabExtraGap` / `EditorFabScrollGap` (264 dp) — запас снизу под FAB;
+  - `ScBaseAssetTest` переписан.
 - **Последний коммит:** «Recipe editing and copying, own text field, Russian comments, warning cleanup»
   (`c463627`, запушен). Предыдущий — «Wix Madefor variable font, new text roles…» (`20e388d`) — с ним вошло:
   шрифт **Wix Madefor Display**, роли `RecipeTitle/ListPositions/Buttons/Main` (и `Heading` удалена), tracking,
@@ -619,6 +657,12 @@ Ripple в приложении выключен глобально (`LocalRipple
 - **Осталось неудовлетворённым (стилевые инспекции IDE, сборке не мешают):**
   «Use destructuring declaration» (`val x = <data class>`) и «Lambda argument can be moved out of parentheses».
   "Typo" / «Прилагательное не согласуется» — от плагина **Grazie** (включён в IDE, Proofreading выключен).
+- **После правки `assets/sc_base.csv` на устройстве нужен `adb shell pm clear com.sc.app`** —
+  иначе в `filesDir` останется старая копия базы и «новых рецептов не видно».
+  Так и было, когда обновили ассет: в `filesDir` лежал старый sc_base (7.8 КБ) вместо нового (58 КБ).
+- **Правки ассета из таблицы:** данные из Google Sheets пришли TSV (у нас — скопипаст)
+  и были разобраны в 6-колоночный CSV (30 рецептов). Временный генератор (JPK-тест) и TSV
+  удалены; в репо лежит только готовый `assets/sc_base.csv`.
 - **Sk → Sc отработан полностью**: пакет `com.sk.app` → `com.sc.app`, файлы `SkDimens/SkElevation/SkPress/SkDrawer/SkListItem/SkTopAppBar` → `Sc*`, `SkBaseAssetTest` → `ScBaseAssetTest`. В новых файлах — только `Sc`.
 - **Новая иконка лаунчера**: `res/mipmap-*/scicon*.webp` (+ `scicon_foreground.webp`, `mipmap-anydpi-v26/scicon.xml`/`scicon_round.xml`), старые `ic_launcher*` удалены; в манифесте `@mipmap/scicon` / `@mipmap/scicon_round`. `app/src/main/scicon-playstore.png` — исходник для Play.
 - **Имя проекта**: `settings.gradle.kts` `rootProject.name = "sc"` и `.idea/.name` = `sc` (было `SCtest`); модуль в IDE — `sc.app`.
