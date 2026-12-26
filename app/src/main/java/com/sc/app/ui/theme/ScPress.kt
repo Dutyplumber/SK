@@ -146,12 +146,19 @@ fun Modifier.scPressArea(onClick: () -> Unit): Modifier = this
 /**
  * Текст чипа или кнопки: onSurface, его никогда не подкрашивает слой нажатия,
  * потому что слоя нажатия нет.
+ * [enabled] = false приглушает текст (`onSurfaceVariant`):
+ * недоступная кнопка должна отличаться от живой хотя бы цветом — сама
+ * поверхность при этом на нажатие не реагирует (см. [ScPressSurface]).
  */
 @Composable
-fun ScPressLabel(text: String) {
+fun ScPressLabel(text: String, enabled: Boolean = true) {
     Text(
         text = text,
         style = ScText.main,
-        color = MaterialTheme.colorScheme.onSurface,
+        color = if (enabled) {
+            MaterialTheme.colorScheme.onSurface
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
     )
 }

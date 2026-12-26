@@ -73,6 +73,10 @@ import com.sc.app.ui.theme.scPressArea
  * остаются и рецепты пользователя, и авторские, с учётом выбранной категории и
  * поисковой строки.
  *
+ * [newIds] / [changedIds] — метки рецептов из авторской базы: «новый» — рецепт
+ * появился впервые, «изменён» — содержимое переписано. Метки снимает приложение,
+ * когда рецепт открыли, — экран только показывает.
+ *
  * Каждый отступ берётся из [ScDimens], а каждая строка — из [ScListItem], так
  * что экран совпадает с остальным приложением без зашитых чисел.
  */
@@ -85,6 +89,8 @@ fun RecipeBaseScreen(
     onAddRecipeClick: () -> Unit = {},
     showAsm: Boolean = true,
     onShowAsmChange: (Boolean) -> Unit = {},
+    newIds: Set<String> = emptySet(),
+    changedIds: Set<String> = emptySet(),
 ) {
     var query by remember { mutableStateOf("") }
     var category by remember { mutableStateOf(AllCategories) }
@@ -207,6 +213,14 @@ fun RecipeBaseScreen(
                             // Тап по строке открывает рецепт; экран не знает,
                             // как именно происходит эта навигация.
                             onClick = { onRecipeClick(recipe) },
+                            // Метка из авторской базы: «новый» — рецепт
+                            // появился впервые, «изменён» — его переписали.
+                            // Снимется при первом открытии.
+                            badge = when {
+                                recipe.id in newIds -> "новый"
+                                recipe.id in changedIds -> "изменён"
+                                else -> null
+                            },
                         )
                     }
                     // Хвост списка: FAB висит над последними строками, поэтому

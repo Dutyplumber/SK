@@ -57,6 +57,18 @@ class RecipeCsvTest {
     }
 
     @Test
+    fun empty_base_encodes_to_header_only_and_decodes_back_to_empty() {
+        // «Очистить базу» пишет именно это: BOM + шапка. Файл должен
+        // оставаться читаемым — иначе следующая загрузка не смогла бы
+        // влить рецепты из файла.
+        val csv = RecipeCsv.encode(emptyList())
+
+        assertTrue(csv.startsWith("\uFEFF"))
+        assertEquals(RecipeCsv.Header, csv.removePrefix("\uFEFF").trimEnd())
+        assertTrue(RecipeCsv.decode(csv).isEmpty())
+    }
+
+    @Test
     fun encode_writes_whole_numbers_without_decimal_point() {
         val csv = RecipeCsv.encode(listOf(blini))
 
@@ -238,6 +250,33 @@ class RecipeCsvTest {
             "a1,Блины,Завтраки,Молоко,полтора,л,Описание,\r\n"
 
         assertFormatError(csv) { RecipeCsv.decode(it) }
+    }
+
+    @Test
+    fun looks_like_base_accepts_encoded_base() {
+        // Свой же экспорт — эталон «похоже на базу»: BOM, шапка, строки.
+        assertTrue(RecipeCsv.looksLikeBase(RecipeCsv.encode(listOf(blini))))
+    }
+
+    @Test
+    fun looks_like_base_rejects_html_page_instead_of_file() {
+        // Так отвечает Диск на закрытую ссылку или превышенную квоту: страница
+        // вместо CSV. Такой ответ должен отбиваться сразу, до разбора.
+        val html = "<!DOCTYPE html><html><head><title>Google Drive — нет доступа" +
+            "</title></head><body>Войдите в аккаунт</body></html>"
+
+        assertFalse(RecipeCsv.looksLikeBase(html))
+        assertFalse(RecipeCsv.looksLikeBase(""))
+    }
+
+    @Test
+    fun looks_like_base_allows_other_column_order() {
+        // Разбор берет колонки по именам, а не по местам, поэтому и проверка
+        // не должна требовать исходного порядка.
+        val reordered = "Автор,id,Название рецепта,Категория,Ингредиент,Граммовка," +
+            "Единица измерения,Описание рецепта\r\n"
+
+        assertTrue(RecipeCsv.looksLikeBase(reordered))
     }
 
     private fun assertFormatError(csv: String, block: (String) -> Unit) {

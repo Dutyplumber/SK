@@ -37,7 +37,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -55,6 +54,7 @@ import com.sc.app.R
 import com.sc.app.ui.components.DialogText
 import com.sc.app.ui.components.DialogTitle
 import com.sc.app.ui.components.ImplicitBlurOnImeHide
+import com.sc.app.ui.components.ScDashedDivider
 import com.sc.app.ui.components.ScDialog
 import com.sc.app.ui.components.ScTextField
 import com.sc.app.ui.components.ScTopAppBar
@@ -299,7 +299,10 @@ fun RecipeEditorScreen(
                         // Тот же пунктир, что на «Рецепте»: между строками,
                         // начиная со второй.
                         if (index > 0) {
-                            EditorIngredientDivider()
+                            ScDashedDivider(
+                                startInset = ScDimens.IngredientDividerStart,
+                                endInset = ScDimens.IngredientDividerEnd,
+                            )
                         }
                         EditorIngredientRow(
                             draft = ingredient,
@@ -713,37 +716,6 @@ private fun RemoveButton(onRemove: () -> Unit) {
             modifier = Modifier.widthIn(min = ScDimens.EditorIconSize),
         )
     }
-}
-
-/**
- * Пунктир между строками ингредиентов — копия [IngredientDivider] с экрана
- * «Рецепта»: те же токены (толщина, штрих, шаг, отступы).
- */
-@Composable
-private fun EditorIngredientDivider() {
-    val color = MaterialTheme.colorScheme.outline
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(ScDimens.IngredientDividerThickness)
-            .drawBehind {
-                val dash = ScDimens.IngredientDividerDash.toPx()
-                val gap = ScDimens.IngredientDividerGap.toPx()
-                val from = ScDimens.IngredientDividerStart.toPx()
-                val to = size.width - ScDimens.IngredientDividerEnd.toPx()
-                val y = size.height / 2f
-                var x = from
-                while (x < to) {
-                    drawLine(
-                        color = color,
-                        start = Offset(x, y),
-                        end = Offset(minOf(x + dash, to), y),
-                        strokeWidth = size.height,
-                    )
-                    x += dash + gap
-                }
-            },
-    )
 }
 
 /**

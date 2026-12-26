@@ -2,7 +2,6 @@ package com.sc.app.ui.screens
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -50,6 +49,7 @@ import com.sc.app.ui.components.DialogBody
 import com.sc.app.ui.components.DialogButtons
 import com.sc.app.ui.components.DialogText
 import com.sc.app.ui.components.DialogTitle
+import com.sc.app.ui.components.ScDashedDivider
 import com.sc.app.ui.components.ScDialog
 import com.sc.app.ui.components.ScTextField
 import com.sc.app.ui.components.ScTopAppBar
@@ -225,7 +225,10 @@ fun RecipeDetailScreen(
                         // граммовка, но именно черта, а не выноска: она отделяет
                         // ингредиенты друг от друга.
                         if (index > 0) {
-                            IngredientDivider()
+                            ScDashedDivider(
+                                startInset = ScDimens.IngredientDividerStart,
+                                endInset = ScDimens.IngredientDividerEnd,
+                            )
                         }
                         IngredientRow(
                             ingredient = ingredient,
@@ -518,43 +521,6 @@ private fun IngredientRow(
             modifier = Modifier.scPressArea(onClick = onAmountClick),
         )
     }
-}
-
-/**
- * Черта между двумя строками ингредиентов.
- *
- * Пунктирная черта: короткие штрихи с пробелом длиной в штрих, того же цвета,
- * что и текст граммовки, между которым она сидит.
- *
- * Линия отступает от обоих концов на [ScDimens.IngredientDividerStart] и
- * [ScDimens.IngredientDividerEnd] — поменяйте эти два токена, чтобы её сдвинуть.
- */
-@Composable
-private fun IngredientDivider() {
-    val color = MaterialTheme.colorScheme.outline
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(ScDimens.IngredientDividerThickness)
-            .drawBehind {
-                val dash = ScDimens.IngredientDividerDash.toPx()
-                val gap = ScDimens.IngredientDividerGap.toPx()
-                // Где черта начинается (слева) и где она должна закончиться (справа).
-                val from = ScDimens.IngredientDividerStart.toPx()
-                val to = size.width - ScDimens.IngredientDividerEnd.toPx()
-                val y = size.height / 2f
-                var x = from
-                while (x < to) {
-                    drawLine(
-                        color = color,
-                        start = Offset(x, y),
-                        end = Offset(minOf(x + dash, to), y),
-                        strokeWidth = size.height,
-                    )
-                    x += dash + gap
-                }
-            },
-    )
 }
 
 /**

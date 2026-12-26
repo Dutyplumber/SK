@@ -13,13 +13,19 @@ import com.sc.app.ui.model.Recipe
  *  - [changed] — рецепты, которые в базе уже были, но их содержимое отличается от
  *    файла. Побеждает файл: категория, описание и список ингредиентов берутся из
  *    него;
- *  - [unchanged] — рецепты из файла, совпадающие с базой.
+ *  - [unchanged] — рецепты из файла, совпадающие с базой;
+ *  - [addedIds] — id только что добавленных: по ним выдача навешивает метку
+ *    «новый», пока рецепт не откроют;
+ *  - [changedIds] — id изменённых (были в базе, но содержимое отличается):
+ *    им — метка «изменён».
  */
 data class MergeResult(
     val recipes: List<Recipe>,
     val added: Int,
     val changed: Int,
     val unchanged: Int,
+    val addedIds: List<String> = emptyList(),
+    val changedIds: List<String> = emptyList(),
 )
 
 /**
@@ -38,6 +44,7 @@ fun mergeRecipes(current: List<Recipe>, incoming: List<Recipe>): MergeResult {
     var added = 0
     var changed = 0
     var unchanged = 0
+    val changedIds = mutableListOf<String>()
 
     // Сохраняем порядок базы; каждую запись либо обновляем, либо оставляем как есть.
     val merged = current.asSequence().map { existing ->
@@ -49,16 +56,19 @@ fun mergeRecipes(current: List<Recipe>, incoming: List<Recipe>): MergeResult {
             }
             else -> {
                 changed++
+                changedIds.add(existing.id)
                 replacement
             }
         }
     }.toMutableList()
 
     // Рецепты из файла, о которых база знать не знает.
+    val addedIds = mutableListOf<String>()
     incoming.forEach { recipe ->
         if (currentById[recipe.id] == null) {
             merged.add(recipe)
             added++
+            addedIds.add(recipe.id)
         }
     }
 
@@ -67,5 +77,7 @@ fun mergeRecipes(current: List<Recipe>, incoming: List<Recipe>): MergeResult {
         added = added,
         changed = changed,
         unchanged = unchanged,
+        addedIds = addedIds,
+        changedIds = changedIds,
     )
 }

@@ -21,11 +21,16 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import kotlinx.coroutines.launch
+import com.sc.app.data.AuthorBase
 import com.sc.app.data.AuthorPassword
+import com.sc.app.data.MergeResult
 import com.sc.app.data.RecipeCsv
 import com.sc.app.data.RecipeRepository
 import com.sc.app.ui.components.ScNavigationDrawer
+import com.sc.app.ui.model.isAuthorRecipe
+import com.sc.app.ui.model.pluralRecipes
 import com.sc.app.ui.components.rememberSkDrawerState
+import com.sc.app.ui.screens.AuthorBaseBusy
 import com.sc.app.ui.screens.DatabaseStatus
 import com.sc.app.ui.screens.OptionsDestination
 import com.sc.app.ui.screens.OptionsKey
@@ -93,6 +98,19 @@ fun App() {
     // Когда база последний раз записывалась; из этого строится строка под кнопками.
     val lastExportAt by settings.lastExportAt.collectAsState(initial = 0L)
 
+    // Когда авторская база последний раз приходила из сети (0 — никогда).
+    val lastAuthorSyncAt by settings.lastAuthorSyncAt.collectAsState(initial = 0L)
+
+    // Чем занята карточка «Авторские рецепты»: сеть одна, и пока идёт запрос,
+    // обе её кнопки заняты (см. AuthorBaseBusy).
+    var authorBaseBusy by remember { mutableStateOf(AuthorBaseBusy.None) }
+
+    // Результат последней проверки авторской базы — строка в карточке
+    // «Авторские рецепты» (над «Посл. обновл.»). Живёт до загрузки базы или
+    // следующей проверки: проверка ничего не пишет, и без строки человеку
+    // пришлось бы помнить, что она ответила.
+    var checkLabel by remember { mutableStateOf<String?>(null) }
+
     // Файл, в который пользователь выгружал последний раз. Запоминается (с
     // persistable-разрешением, которое берём ниже), чтобы «Выгрузить базу» молча
     // перезаписывала тот же файл, а не спрашивала место снова.
@@ -101,6 +119,13 @@ fun App() {
     // Рецепт, который пользователь смотрел последним. «Рецепт» на старте открывает
     // его сразу; значение лежит в DataStore, поэтому переживает перезапуск.
     val lastRecipeId by settings.lastRecipeId.collectAsState(initial = null)
+
+    // Метки рецептов, пришедших из авторской базы: «новый» — рецепт появился
+    // впервые, «изменён» — содержимое переписала база. Снимаются при первом
+    // открытии рецепта (onRecipeClick). Файловая загрузка — свой бэкап —
+    // меток не ставит: там пользователь всё знает.
+    val newIds by settings.newRecipeIds.collectAsState(initial = emptySet())
+    val changedIds by settings.changedRecipeIds.collectAsState(initial = emptySet())
 
     // Показывать ли в «Базе рецептов» авторские рецепты с суффиксом `(asm)`.
     // Переключатель в шапке базы; по умолчанию включён, значение хранится
@@ -180,6 +205,19 @@ fun App() {
         }
     }
 
+    // Авторская база принесла рецепты: новые получают метку «новый», изменённые —
+    // «изменён», до первого открытия. Заодно из меток выпадают id, которых в
+    // базе уже нет. Файловая загрузка сюда не относится: она меток не ставит.
+    suspend fun recordAuthorMarks(result: MergeResult) {
+        if (result.addedIds.isEmpty() && result.changedIds.isEmpty()) return
+        val present = recipesRepository.recipes.value.mapTo(mutableSetOf()) { it.id }
+        settings.syncAuthorMarks(
+            added = result.addedIds,
+            changed = result.changedIds,
+            present = present,
+        )
+    }
+
     // Загрузка: выборщик возвращает любой выбранный пользователем документ; читаем
     // его как текст UTF-8 и вливаем в базу.
     val importLauncher = rememberLauncherForActivityResult(
@@ -199,25 +237,90 @@ fun App() {
                 text.fold(
                     onSuccess = { csv ->
                         recipesRepository.import(csv).fold(
-                            onSuccess = { result ->
-                                // Загрузка вливает, а не заменяет: рецепты, которых нет
-                                // в файле, остаются в базе, поэтому сообщение говорит,
-                                // что файл реально добавил.
-                                val untouched = (result.added == 0) && (result.changed == 0)
-                                when {
-                                    untouched ->
-                                        "База не изменилась: ${result.unchanged} рецептов"
-                                    else -> buildString {
-                                        append("База загружена")
-                                        if (result.added > 0) append(", новых: ${result.added}")
-                                        if (result.changed > 0) append(", изменённых: ${result.changed}")
-                                    }
-                                }
-                            },
+                            onSuccess = { result -> mergeMessage("База", result) },
                         ) { "Ошибка файла: ${it.message}" }
                     },
                 ) { "Не удалось прочитать файл: ${it.message}" },
             )
+        }
+    }
+
+    // «Проверить новые»: качаем файл и сверяем с базой, но НИЧЕГО не пишем —
+    // решает человек, грузить ли. Сравнение — то же слияние (mergeRecipes),
+    // только без записи: счётчики те же, а база и файл целы.
+    //
+    // Снекбар говорит только про ход («Проверяю новые…»); результат его не
+    // занимает — он остаётся строкой в карточке, пока его не снесёт загрузка
+    // или следующая проверка. Отказ (нет связи) идёт в снекбар: строкой в
+    // карточке он бы висел там до бесконечности, как будто что-то нашлось.
+    val checkAuthorBase: () -> Unit = {
+        if (authorBaseBusy == AuthorBaseBusy.None) {
+            authorBaseBusy = AuthorBaseBusy.Check
+            checkLabel = null
+            report("Проверяю новые рецепты…")
+            scope.launch {
+                val loaded = AuthorBase.download()
+                loaded.fold(
+                    onSuccess = { csv ->
+                        recipesRepository.check(csv).fold(
+                            onSuccess = { result -> checkLabel = checkMessage(result) },
+                        ) { report("Ошибка авторской базы: ${it.message}") }
+                    },
+                ) { report("Не удалось получить авторскую базу: ${it.message}") }
+                authorBaseBusy = AuthorBaseBusy.None
+            }
+        }
+    }
+
+    // «Загрузить авторскую базу»: то же слияние, что и у файла, но файл не
+    // выбирается вручную, а скачивается по постоянной ссылке (AUTHOR_BASE_URL).
+    // Разбор и запись — те же, что у «Загрузить базу», включая правило
+    // «слияние, а не замена»: локальные рецепты и правки остаются, пока в
+    // пришедшем файле их не переписывают (подробнее — mergeRecipes).
+    val downloadAuthorBase: () -> Unit = {
+        if (authorBaseBusy == AuthorBaseBusy.None) {
+            authorBaseBusy = AuthorBaseBusy.Download
+            scope.launch {
+                val loaded = AuthorBase.download()
+                report(
+                    loaded.fold(
+                        onSuccess = { csv ->
+                            recipesRepository.import(csv).fold(
+                                onSuccess = { result ->
+                                    // Время ставим только после успешного слияния:
+                                    // неудачная попытка не должна говорить, что
+                                    // база свежая.
+                                    settings.setLastAuthorSyncAt(System.currentTimeMillis())
+                                    // База загружена — ответ проверки больше не
+                                    // нужен: он про то, чего в базе ещё нет.
+                                    checkLabel = null
+                                    // Новые — «новый», изменённые — «изменён».
+                                    recordAuthorMarks(result)
+                                    mergeMessage("Авторская база", result)
+                                },
+                            ) { "Ошибка авторской базы: ${it.message}" }
+                        },
+                    ) { "Не удалось получить авторскую базу: ${it.message}" },
+                )
+                authorBaseBusy = AuthorBaseBusy.None
+            }
+        }
+    }
+
+    // «Очистить базу»: файл переписывается одной шапкой, база становится
+    // пустой — как на чистой установке, только без переустановки. Подтверждение
+    // спрашивает экран (диалог в «Опциях»), сюда приходит уже согласие.
+    val clearDatabase: () -> Unit = {
+        scope.launch {
+            val cleared = recipesRepository.clear()
+            // Указатель на «последний рецепт» и ответ проверки — про базу,
+            // которой больше нет; без сброса старт говорил бы о рецепте,
+            // которого не существует, а карточка — о «новых» из старой базы.
+            settings.setLastRecipeId(null)
+            // Метки тоже были про те рецепты — база пуста, метки не нужны.
+            settings.clearRecipeMarks()
+            checkLabel = null
+            report(if (cleared) "База очищена" else "База и так пуста")
         }
     }
 
@@ -281,13 +384,19 @@ fun App() {
                                 onRecipeClick = { recipe ->
                                     // Открытый рецепт становится «последним»: «Рецепт»
                                     // на старте возвращает именно к нему.
-                                    scope.launch { settings.setLastRecipeId(recipe.id) }
+                                    scope.launch {
+                                        settings.setLastRecipeId(recipe.id)
+                                        // Открыли — метка «новый» с него снимается.
+                                        settings.markRecipeSeen(recipe.id)
+                                    }
                                     backStack.add(RecipeDetailKey(recipe.id))
                                 },
                                 showAsm = showAsm,
                                 onShowAsmChange = { show ->
                                     scope.launch { settings.setShowAsm(show) }
                                 },
+                                newIds = newIds,
+                                changedIds = changedIds,
                                 onAddRecipeClick = {
                                     // «Новый рецепт» — плавающая кнопка внизу
                                     // базы: экран кладётся поверх базы,
@@ -400,6 +509,8 @@ fun App() {
                                         if (lastRecipeId == key.recipeId) {
                                             settings.setLastRecipeId(null)
                                         }
+                                        // Рецепта больше нет — и метка «новый» с него долой.
+                                        settings.markRecipeSeen(key.recipeId)
                                         backStack.removeLastOrNull()
                                     }
                                 },
@@ -412,6 +523,19 @@ fun App() {
                                     scope.launch { settings.setTextScale(newScale) }
                                 },
                                 databaseStatus = databaseStatus,
+                                // Снекбар отжил своё — гасим статус, чтобы при возврате
+                                // на «Опции» (экран пересоздаётся, а статус живёт здесь)
+                                // то же сообщение не всплыло второй раз. Сверка по id:
+                                // новое событие могло уже перезаписать старый статус.
+                                onDatabaseStatusShown = { shownId ->
+                                    if (databaseStatus?.id == shownId) {
+                                        databaseStatus = null
+                                    }
+                                },
+                                // Счётчики базы: «свои» и авторские рецепты — по
+                                // колонке «Автор», как и везде в приложении.
+                                ownCount = recipes.count { !it.isAuthorRecipe },
+                                authorCount = recipes.count { it.isAuthorRecipe },
                                 lastExportLabel = if (lastExportAt > 0L) {
                                     "Посл. сохр.: " + formatMoment(lastExportAt)
                                 } else {
@@ -421,8 +545,20 @@ fun App() {
                                 onImportDatabase = {
                                     importLauncher.launch(arrayOf(CSV_MIME, "*/*"))
                                 },
+                                authorBaseBusy = authorBaseBusy,
+                                onCheckAuthorBase = checkAuthorBase,
+                                onDownloadAuthorBase = downloadAuthorBase,
+                                checkLabel = checkLabel,
+                                lastSyncLabel = if (lastAuthorSyncAt > 0L) {
+                                    // Сокращение то же, что у «Посл. сохр.»: строка
+                                    // должна влезать в карточку одной строкой.
+                                    "Посл. обновл.: " + formatMoment(lastAuthorSyncAt)
+                                } else {
+                                    null
+                                },
                                 onMenuClick = openDrawer,
                                 authorMode = authorMode,
+                                onClearDatabase = clearDatabase,
                                 onAuthorPassword = { password ->
                                     if (AuthorPassword.isAuthorPassword(password)) {
                                         // Верный пароль — включаем авторский режим
@@ -448,3 +584,43 @@ fun App() {
  */
 private fun formatMoment(millis: Long): String =
     SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.US).format(Date(millis))
+
+/**
+ * Текст о результате слияния — один и тот же для файла и для авторской базы,
+ * различается только слово, которым назван источник ([subject]): «База» или
+ * «Авторская база».
+ *
+ * Загрузка вливает, а не заменяет: рецепты, которых нет в файле, остаются
+ * в базе, поэтому сообщение говорит только то, что файл реально сделал.
+ */
+private fun mergeMessage(subject: String, result: MergeResult): String =
+    if (result.added == 0 && result.changed == 0) {
+        "$subject не изменилась: ${result.unchanged} рецептов"
+    } else {
+        buildString {
+            append("$subject загружена")
+            if (result.added > 0) append(", новых: ${result.added}")
+            if (result.changed > 0) append(", изменённых: ${result.changed}")
+        }
+    }
+
+/**
+ * Строка результата «Проверить новые» в карточке «Авторские рецепты».
+ *
+ * Говорит две вещи сразу: сколько рецептов в авторской базе всего и сколько
+ * из них база ещё не видела. Ничего не записано — поэтому и слов «загружена»
+ * здесь нет (её говорит загрузка), а про «не изменилась» и подавно: проверка
+ * отвечает ровно на свой вопрос.
+ */
+private fun checkMessage(result: MergeResult): String {
+    val total = result.recipes.size
+    return if (result.added == 0 && result.changed == 0) {
+        "Проверено: $total ${pluralRecipes(total)}, новых нет"
+    } else {
+        buildString {
+            append("Проверено: $total ${pluralRecipes(total)}, новых: ${result.added}")
+            if (result.changed > 0) append(", изменённых: ${result.changed}")
+        }
+    }
+}
+

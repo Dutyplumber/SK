@@ -15,7 +15,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarData
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -33,6 +32,12 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.sc.app.R
+import com.sc.app.ui.components.DialogBody
+import com.sc.app.ui.components.DialogButtons
+import com.sc.app.ui.components.DialogText
+import com.sc.app.ui.components.DialogTitle
+import com.sc.app.ui.components.ScDialog
+import com.sc.app.ui.components.ScSnackbar
 import com.sc.app.ui.components.ScTextField
 import com.sc.app.ui.components.ScTopAppBar
 import com.sc.app.ui.theme.ScCard
@@ -53,6 +58,22 @@ import com.sc.app.ui.theme.TextScaleStep
 data class DatabaseStatus(val id: Long, val message: String)
 
 /**
+ * Чем сейчас занята карточка «Авторские рецепты».
+ *
+ * Сеть у карточки одна, и пока идёт запрос, заняты обе её кнопки: иначе второй
+ * тап полез бы в сеть параллельно первому. Какое именно действие идёт — нужно,
+ * чтобы подпись менялась только у нажатой кнопки («Проверяю…» / «Загружаю…»).
+ */
+enum class AuthorBaseBusy { None, Check, Download }
+
+/**
+ * Насколько далеко зашло подтверждение очистки базы: первый вопрос называет
+ * последствия, второй переспрашивает коротким «Точно очистить?» — как у
+ * удаления рецепта на «Рецепте». Оба диалога закрываются через [None].
+ */
+private enum class ClearStep { None, First, Second }
+
+/**
  * «Опции» — настройки приложения.
  *
  * Верстка повторяет экран базы рецептов: та же шапка, та же карточка, те же
@@ -64,15 +85,41 @@ fun OptionsScreen(
     textScale: TextScaleStep = TextScaleStep.Default,
     onTextScaleChange: (TextScaleStep) -> Unit = {},
     databaseStatus: DatabaseStatus? = null,
+    // Сообщение отжило своё: экран говорит App, что его можно гасить.
+    // Иначе статус останется в App до следующего события, и при возврате
+    // на «Опции» (экран пересоздаётся) то же сообщение всплыло бы снова.
+    // id — чтобы гасился ровно тот статус, который показали: новое событие
+    // могло уже перезаписать его, пока старое крутилось в снекбаре.
+    onDatabaseStatusShown: (Long) -> Unit = {},
     lastExportLabel: String? = null,
+    // Сколько в базе своих и сколько авторских рецептов — счётчики под
+    // заголовком карточки. null — счётчика нет (превью, экран без данных).
+    ownCount: Int? = null,
+    authorCount: Int? = null,
+    lastSyncLabel: String? = null,
+    // Результат последней проверки авторской базы («Проверено: 28 рецептов,
+    // новых нет»). Стоит в карточке до того, как базу загрузят или проверят
+    // заново — чтобы человек видел, есть ли смысл жать «Загрузить».
+    checkLabel: String? = null,
     onExportDatabase: () -> Unit = {},
     onImportDatabase: () -> Unit = {},
+    // Авторская база ходит в сеть — пока идёт запрос, обе кнопки карточки
+    // заняты, а нажатая говорит, чем занята: «Проверяю…» или «Загружаю…».
+    authorBaseBusy: AuthorBaseBusy = AuthorBaseBusy.None,
+    onCheckAuthorBase: () -> Unit = {},
+    onDownloadAuthorBase: () -> Unit = {},
     onMenuClick: () -> Unit = {},
     authorMode: Boolean = false,
     onAuthorPassword: (String) -> Unit = {},
+    onClearDatabase: () -> Unit = {},
 ) {
     // Что ввёл пользователь в поле «Авторский».
     var password by remember { mutableStateOf("") }
+    // Очистка базы необратима, поэтому спрашивает дважды — как удаление
+    // рецепта на «Рецепте»: первый вопрос называет последствия, второй
+    // переспрашивает. Здесь только шаг диалога: саму очистку делает App,
+    // экран о хранилище ничего не знает.
+    var clearStep by remember { mutableStateOf(ClearStep.None) }
     // Результаты выгрузки/загрузки всплывают сообщением внизу экрана вместо
     // строки текста на карточке.
     //
@@ -80,16 +127,23 @@ fun OptionsScreen(
     // и неизменный ключ проглотил бы второе сообщение.
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(databaseStatus?.id) {
-        val message = databaseStatus?.message ?: return@LaunchedEffect
-        snackbarHostState.showSnackbar(message)
+        val status = databaseStatus ?: return@LaunchedEffect
+        try {
+            snackbarHostState.showSnackbar(status.message)
+        } finally {
+            // Гасим показанное: снекбар ушёл (или человек ушёл с экрана) —
+            // второй раз показывать его нечего. Новый статус с другим id
+            // не пострадает — App сверит id.
+            onDatabaseStatusShown(status.id)
+        }
     }
 
     Scaffold(
         modifier = modifier,
         containerColor = Color.Transparent,
-        // Сообщение — уведомление, а не часть страницы: используется вид карточки
-        // приложения (серый фон, приподнятая тень), а не тёмная инверсная
-        // поверхность M3, которая была бы самым тёмным на экране.
+        // Сообщение — уведомление, а не часть страницы: используется общий
+        // вид приложения ([ScSnackbar] — белая карточка с тенью), а не тёмная
+        // инверсная поверхность M3, которая была бы самым тёмным на экране.
         snackbarHost = { SnackbarHost(snackbarHostState, snackbar = { ScSnackbar(it) }) },
         topBar = {
             ScTopAppBar(
@@ -173,9 +227,18 @@ fun OptionsScreen(
 
                     Spacer(Modifier.height(2.dp))
 
+                    // Счётчики базы стоят сразу под заголовком: это справка о том,
+                    // что в базе сейчас лежит, а не итог действий с файлом.
+                    if (ownCount != null) {
+                        CounterLine(text = "Своих рецептов: $ownCount")
+                    }
+                    if (authorCount != null) {
+                        CounterLine(text = "Авторских рецептов: $authorCount")
+                    }
+
                     // Две команды базы стоят друг под другом, каждая на всю ширину
-                    // карточки: это не выбор из двух равных вариантов (такой ряд —
-                    // размер текста выше), а два разных действия, и поверхность
+                    // карточки: это не выбор из равных вариантов (такой ряд —
+                    // размер текста выше), а разные действия, и поверхность
                     // во всю ширину — самое простое, куда попасть пальцем.
                     Column(
                         modifier = Modifier.fillMaxWidth(),
@@ -191,16 +254,76 @@ fun OptionsScreen(
                             onClick = onImportDatabase,
                             modifier = Modifier.fillMaxWidth(),
                         )
-                    }
 
-                    if (lastExportLabel != null) {
-                        Text(
-                            text = lastExportLabel,
-                            // Та же роль, что у подписи кнопки, поэтому строка
-                            // читается как часть ряда кнопок, а не мелкий шрифт.
-                            style = ScText.main,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        if (lastExportLabel != null) {
+                            Text(
+                                text = lastExportLabel,
+                                // Та же роль, что у подписи кнопки, поэтому строка
+                                // читается как часть ряда кнопок, а не мелкий шрифт.
+                                style = ScText.main,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Авторские рецепты — отдельная карточка: это другая база и другое
+            // место (сеть, а не файл на устройстве), и команды у неё свои.
+            // «Проверить новые» только сверяет и ничего не пишет — загрузку
+            // человек запускает сам, когда увидит, что есть смысл.
+            ScCard(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.padding(
+                        horizontal = ScDimens.CardPaddingH,
+                        vertical = ScDimens.CardPaddingV,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(ScDimens.ItemGap),
+                ) {
+                    CardHeading(text = "Авторские рецепты")
+
+                    Spacer(Modifier.height(2.dp))
+
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(ScDimens.ItemGap),
+                    ) {
+                        DatabaseButton(
+                            label = if (authorBaseBusy == AuthorBaseBusy.Check) {
+                                "Проверяю…"
+                            } else {
+                                "Проверить новые"
+                            },
+                            enabled = authorBaseBusy == AuthorBaseBusy.None,
+                            onClick = onCheckAuthorBase,
+                            modifier = Modifier.fillMaxWidth(),
                         )
+                        DatabaseButton(
+                            label = if (authorBaseBusy == AuthorBaseBusy.Download) {
+                                "Загружаю…"
+                            } else {
+                                "Загрузить авторскую базу"
+                            },
+                            enabled = authorBaseBusy == AuthorBaseBusy.None,
+                            onClick = onDownloadAuthorBase,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+
+                        if (checkLabel != null) {
+                            Text(
+                                text = checkLabel,
+                                style = ScText.main,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+
+                        if (lastSyncLabel != null) {
+                            Text(
+                                text = lastSyncLabel,
+                                style = ScText.main,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             }
@@ -250,7 +373,70 @@ fun OptionsScreen(
                 }
             }
 
+            // Очистка базы — последняя карточка: действие необратимое и редкое,
+            // ему место в самом низу, подальше от пальца, жмущего «Загрузить».
+            ScCard(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.padding(
+                        horizontal = ScDimens.CardPaddingH,
+                        vertical = ScDimens.CardPaddingV,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(ScDimens.ItemGap),
+                ) {
+                    CardHeading(text = "Очистка базы")
+
+                    Spacer(Modifier.height(2.dp))
+
+                    Text(
+                        text = "Все рецепты будут удалены из базы.",
+                        style = ScText.main,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+
+                    DatabaseButton(
+                        label = "Очистить базу",
+                        onClick = { clearStep = ClearStep.First },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+
             Spacer(Modifier.height(ScDimens.ListEndGap))
+        }
+    }
+
+    // Подтверждение очистки — тот же ScDialog, что у удаления рецепта:
+    // заголовок-вопрос, тело-предупреждение и две кнопки столбиком.
+    // Два шага: сначала говорим, что именно пропадёт, потом переспрашиваем —
+    // одним тапом базу не потерять.
+    when (clearStep) {
+        ClearStep.None -> Unit
+        ClearStep.First -> ScDialog(onDismissRequest = { clearStep = ClearStep.None }) {
+            DialogText("Очистить базу?", style = DialogTitle)
+            DialogText(
+                "Все рецепты будут удалены из базы. Вернуть их можно будет " +
+                    "только загрузкой из файла или с сервера.",
+                style = DialogBody,
+            )
+            DialogButtons(
+                // Не очищает: переходит ко второму, окончательному вопросу.
+                confirm = "Очистить" to { clearStep = ClearStep.Second },
+                dismiss = "Отмена" to { clearStep = ClearStep.None },
+            )
+        }
+        ClearStep.Second -> ScDialog(onDismissRequest = { clearStep = ClearStep.None }) {
+            DialogText("Точно очистить?", style = DialogTitle)
+            DialogText(
+                "База будет очищена окончательно: все рецепты пропадут.",
+                style = DialogBody,
+            )
+            DialogButtons(
+                confirm = "Точно очистить" to {
+                    clearStep = ClearStep.None
+                    onClearDatabase()
+                },
+                dismiss = "Отмена" to { clearStep = ClearStep.None },
+            )
         }
     }
 }
@@ -266,46 +452,43 @@ private fun CardHeading(text: String) {
 }
 
 /**
- * Короткое сообщение, всплывающее поверх экрана и уходящее само.
- *
- * Нейтрально-серое, как любая [ScCard]: стандартный снекбар M3 — тёмная
- * инверсная поверхность, самая тёмная вещь в полностью светлом приложении.
+ * Строка-справка в карточке: «Своих рецептов: 5». Та же роль и тон, что у
+ * подписей с датами («Посл. сохр.»), — это такая же справка, а не действие.
  */
 @Composable
-private fun ScSnackbar(data: SnackbarData) {
-    ScCard(modifier = Modifier.fillMaxWidth().padding(ScDimens.ScreenPadding)) {
-        Text(
-            text = data.visuals.message,
-            style = ScText.main,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(
-                horizontal = ScDimens.CardPaddingH,
-                vertical = ScDimens.CardPaddingV,
-            ),
-        )
-    }
+private fun CounterLine(text: String) {
+    Text(
+        text = text,
+        style = ScText.main,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 /**
- * Одно из двух действий с базой. Выглядит как [OptionButton], но всегда
+ * Одно из действий с базой. Выглядит как [OptionButton], но всегда
  * в «идле»: это команда, а не выбор, поэтому она никогда не остаётся белой
  * после поднятого пальца — белым только вспыхивает, пока нажата.
+ *
+ * [enabled] = false — команда занята (идёт загрузка авторской базы): подпись
+ * приглушается, нажатия глотаются.
  */
 @Composable
 private fun DatabaseButton(
     label: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     ScPressSurface(
         modifier = modifier,
+        enabled = enabled,
         contentPadding = PaddingValues(
             horizontal = ScDimens.ButtonPaddingH,
             vertical = ScDimens.ButtonPaddingV,
         ),
         onClick = onClick,
     ) {
-        ScPressLabel(label)
+        ScPressLabel(label, enabled = enabled)
     }
 }
 

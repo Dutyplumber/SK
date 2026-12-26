@@ -98,6 +98,53 @@ class RecipeMergeTest {
     }
 
     @Test
+    fun added_ids_name_only_the_new_recipes() {
+        // По addedIds выдача вешает метку «новый»: туда попадают только
+        // действительно новые рецепты, а не изменённые и не совпавшие.
+        val changedBlini = blini.copy(description = "Другое описание.")
+
+        val result = mergeRecipes(
+            current = listOf(blini),
+            incoming = listOf(changedBlini, borsh),
+        )
+
+        assertEquals(listOf("user-borsh"), result.addedIds)
+        assertEquals(1, result.added)
+        assertEquals(1, result.changed)
+    }
+
+    @Test
+    fun added_ids_are_empty_when_nothing_is_new() {
+        val result = mergeRecipes(current = listOf(blini), incoming = listOf(blini))
+
+        assertTrue(result.addedIds.isEmpty())
+        assertTrue(result.changedIds.isEmpty())
+    }
+
+    @Test
+    fun changed_ids_name_the_rewritten_recipes() {
+        // Изменённым (а не новым) — метка «изменён»: по changedIds видно,
+        // кого именно переписала авторская база.
+        val changedBlini = blini.copy(description = "Новое описание.")
+        val changedBorsh = borsh.copy(description = "Тоже новое.")
+        val newSalad = Recipe(
+            id = "new-salad",
+            title = "Салат",
+            category = "Салаты и закуски",
+            ingredients = listOf(Ingredient("Огурец", 1.0, "шт")),
+            description = "Нарезать.",
+        )
+
+        val result = mergeRecipes(
+            current = listOf(blini, borsh),
+            incoming = listOf(changedBlini, changedBorsh, newSalad),
+        )
+
+        assertEquals(listOf("user-blini", "user-borsh"), result.changedIds)
+        assertEquals(listOf("new-salad"), result.addedIds)
+    }
+
+    @Test
     fun empty_file_leaves_the_base_untouched() {
         val result = mergeRecipes(current = listOf(blini, borsh), incoming = emptyList())
 

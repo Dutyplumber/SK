@@ -71,6 +71,43 @@ class RecipeRepository(private val context: Context) {
     }
 
     /**
+     * Очищает базу целиком: файл переписывается одной шапкой (валидная
+     * пустая база), [recipes] становится пустым.
+     *
+     * Нужно, чтобы начать с нуля, не переустанавливая приложение: дальше
+     * рецепты приходят обычными путями — «Загрузить базу» из файла или
+     * «Загрузить авторскую базу» из сети.
+     *
+     * Возвращает true, если в базе что-то было: пустую базу незачем
+     * переписывать лишний раз (и говорить «очищено», когда и так пусто).
+     */
+    suspend fun clear(): Boolean = withContext(Dispatchers.IO) {
+        if (_recipes.value.isEmpty()) return@withContext false
+        folder.mkdirs()
+        // encode(emptyList()) — это BOM + строка заголовков: файл остаётся
+        // читаемым базой (пустой), а не мусором.
+        file.writeText(RecipeCsv.encode(emptyList()))
+        _recipes.value = emptyList()
+        true
+    }
+
+    /**
+     * Сверяет [csv] с текущей базой, **ничего не записывая**: те же правила
+     * сравнения, что у [import] (слияние по `id`), но файл и [recipes] остаются
+     * нетронутыми. Возвращает счётчики [MergeResult] — сколько рецептов
+     * пришло бы нового, сколько изменилось бы и сколько совпало.
+     *
+     * Так кнопка «Проверить новые» отвечает на вопрос «есть ли смысл качать»,
+     * не меняя базу: загрузку человек запускает сам.
+     */
+    suspend fun check(csv: String): Result<MergeResult> = withContext(Dispatchers.IO) {
+        runCatching {
+            val incoming = RecipeCsv.decode(csv)
+            mergeRecipes(current = _recipes.value, incoming = incoming)
+        }
+    }
+
+    /**
      * Удаляет рецепт с [recipeId] из базы и переписывает файл, так что удаление
      * переживает выгрузку, загрузку и перезапуск.
      *

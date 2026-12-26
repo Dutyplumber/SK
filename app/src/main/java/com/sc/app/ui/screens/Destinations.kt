@@ -42,6 +42,8 @@ fun RecipeBaseDestination(
     onAddRecipeClick: () -> Unit = {},
     showAsm: Boolean = true,
     onShowAsmChange: (Boolean) -> Unit = {},
+    newIds: Set<String> = emptySet(),
+    changedIds: Set<String> = emptySet(),
 ) = RecipeBaseScreen(
     modifier = modifier,
     recipes = recipes,
@@ -50,6 +52,8 @@ fun RecipeBaseDestination(
     onAddRecipeClick = onAddRecipeClick,
     showAsm = showAsm,
     onShowAsmChange = onShowAsmChange,
+    newIds = newIds,
+    changedIds = changedIds,
 )
 
 /**
@@ -98,17 +102,35 @@ fun OptionsDestination(
     modifier: Modifier = Modifier,
     authorMode: Boolean = false,
     onAuthorPassword: (String) -> Unit = {},
+    onClearDatabase: () -> Unit = {},
+    lastSyncLabel: String? = null,
+    checkLabel: String? = null,
+    ownCount: Int? = null,
+    authorCount: Int? = null,
+    authorBaseBusy: AuthorBaseBusy = AuthorBaseBusy.None,
+    onCheckAuthorBase: () -> Unit = {},
+    onDownloadAuthorBase: () -> Unit = {},
+    onDatabaseStatusShown: (Long) -> Unit = {},
 ) = OptionsScreen(
     modifier = modifier,
     textScale = textScale,
     onTextScaleChange = onTextScaleChange,
     databaseStatus = databaseStatus,
+    onDatabaseStatusShown = onDatabaseStatusShown,
     lastExportLabel = lastExportLabel,
+    lastSyncLabel = lastSyncLabel,
+    checkLabel = checkLabel,
+    ownCount = ownCount,
+    authorCount = authorCount,
     onExportDatabase = onExportDatabase,
     onImportDatabase = onImportDatabase,
+    authorBaseBusy = authorBaseBusy,
+    onCheckAuthorBase = onCheckAuthorBase,
+    onDownloadAuthorBase = onDownloadAuthorBase,
     onMenuClick = onMenuClick,
     authorMode = authorMode,
     onAuthorPassword = onAuthorPassword,
+    onClearDatabase = onClearDatabase,
 )
 
 /**

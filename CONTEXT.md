@@ -23,6 +23,8 @@
   `replace_file_content`, `multi_replace_file_content`); PowerShell-замены
   ломали кодировку. **Все комментарии в коде — только по-русски** (и в .kt, и в gradle, и в XML).
 - **Со мной — только по-русски**, в манере операционной системы из фильма — сухо, технично, с легкой иронией.
+- **«Думать» тоже по-русски** — рассуждения (thinking) вести на русском, чтобы
+  пользователь видел ход мыслей: ему интересно наблюдать, как принимается решение.
 - **После крупных правок — «чисто»:** предупреждения анализатора вычищать (неиспользуемые импорты/свойства,
   лишние `@OptIn`, битые KDoc-ссылки, скобки, trailing comma, deprecated — с `@Suppress`).
   Ложные срабатывания «Use destructuring declaration» / «Lambda argument can be moved out of parentheses»
@@ -76,8 +78,11 @@ app/src/main/java/com/sc/app/
 │   ├── SettingsRepository.kt — DataStore: текст. размер, экспорт-uri, время экспорта,
 │   │                          showAsm, authorMode, lastRecipeId
 │   ├── AuthorPassword.kt     — SHA-256 хеш авторского пароля + isAuthorPassword(input)
-│   ├── RecipeCsv.kt          — CSV-кодек базы (encode/decode, RFC 4180, BOM, склейка строк)
+│   ├── RecipeCsv.kt          — CSV-кодек базы (encode/decode, RFC 4180, BOM, склейка строк),
+│   │                          плюс looksLikeBase (ответ вообще похож на нашу базу?)
 │   ├── RecipeMerge.kt        — слияние файла в базу по id (added/changed/unchanged)
+│   ├── AuthorBase.kt         — AUTHOR_BASE_URL + скачивание авторской базы из сети
+│   │                          (HttpURLConnection, таймауты 10/15 с, потолок 2 МБ)
 │   └── RecipeRepository.kt   — файл filesDir/sc_base/sc_base.csv, load/export/import,
 │                              add(recipe, author) / update / delete с authorMode
 └── ui/
@@ -88,11 +93,19 @@ app/src/main/java/com/sc/app/
     │   │                       DialogAction/DialogActionColor (общие для всех экранов)
     │   ├── ScTopAppBar.kt    — шапка (hamburger или стрелка назад, note + noteIcon + onNoteClick)
     │   │                       + ScTopBarAction(painter)
-    │   ├── ScListItem.kt     — карточка-строка: только title (+onClick); subtitle/trailing удалены,
-    │   │                       `maxLines = 2`, высота — `ScDimens.ListItemPaddingV`
-    │   └── ScTextField.kt    — своё поле ввода (BasicTextField + decorationBox): высота `FieldHeight`,
-    │                           плейсхолдер `ScPlaceholder` (скрыт в фокусе), `ScKeyboardOptions`,
-    │                           `placeholderStyle`, внутренняя тень (`innerShadow`)
+    │   ├── ScListItem.kt     — карточка-строка: title (+onClick, `badge`, `containerColor`);
+    │   │                       `maxLines = 2`, высота — `ScDimens.ListItemPaddingV`;
+    │   │                       `badge` — метка справа вверху («новый» / «изменён»);
+    │   │                       её ширина измеряется `TextMeasurer` — под неё заголовку резервируется
+    │   │                       место (+ `ScDimens.ListItemBadgeGap`), т.к. метки разной длины
+    │   ├── ScDashedDivider.kt — пунктирная черта (`startInset`/`endInset`): одна на всё
+    │   │                       приложение — строки ингредиентов («Рецепт», редактор)
+    │   │                       и разделитель кнопок в «Опциях»
+    │   ├── ScTextField.kt    — своё поле ввода (BasicTextField + decorationBox): высота `FieldHeight`,
+    │   │                       плейсхолдер `ScPlaceholder` (скрыт в фокусе), `ScKeyboardOptions`,
+    │   │                       `placeholderStyle`, внутренняя тень (`innerShadow`)
+    │   └── ScSnackbar.kt     — общий снекбар (один на все экраны): `ScCard` с белой
+    │                           заливкой `ScSnackbarContainer` (`#FFFFFF`), `ScText.main`
     ├── ScAutoScroll.kt     — scBringCursorIntoView, scBringIntoViewOnFocus, rememberImeVisible/BottomPx,
     │                           ImplicitBlurOnImeHide
     ├── model/
@@ -148,6 +161,7 @@ app/src/main/java/com/sc/app/
 | **`ScPressedPeach`** (единственный акцент — молочный кирпич) | **`#E7D8D2`** |
 | `ScPressedContainer` | синоним `ScPressedPeach` — заливка нажатой/выбранной поверхности |
 | **`ScCheckBoxIdle`** (пустой чекбокс) | **`#F2F2F2`** — свой тон, чуть светлее `surface` |
+| **`ScSnackbarContainer`** (снекбар) | **`#FFFFFF`** — чисто белый, чтобы сообщение было видно сразу |
 | **`ScFabContainer`** (круглая кнопка «Сброс», карандаш) | **`#B57A63`** — единственное цветное пятно в приложении |
 
 `ScPressedPeach` / `ScPressedContainer` (`#E7D8D2`) используется:
@@ -246,7 +260,7 @@ Ripple в приложении выключен глобально (`LocalRipple
 | `TopGap` | 6.dp |
 | `SectionGap` | 6.dp |
 | `ItemGap` | 8.dp |
-| `CardPaddingH` / `CardPaddingV` | 25 / 14 dp |
+| `CardPaddingH` / `CardPaddingV` | **12 / 14 dp** — внутренний горизонтальный отступ **всех** карточек (было 25, уменьшили) |
 | `ListItemPaddingV` | **22.dp** — свой вертикальный отступ карточки выдачи (ScListItem), не трогает остальные карточки |
 | `ListItemGap` | **6.dp** — зазор между карточками выдачи на «Базе рецептов», свой токен (отделён от `ItemGap`) |
 | `CardRadius` | 8.dp |
@@ -370,6 +384,11 @@ enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
 - **`ScStamp(text = StampText, modifier)`** (`components/ScStamp.kt`) — штамп «ANVstudio.SmallyCook»: общий для «Старта» и шторки меню. `StampText` — константа; начертание обычное (`FontWeight.Normal`), цвет `ScStampInk` (`#E8E8E8` — едва заметный), `lineHeight = fontSize`, `maxLines = 1`, `fillMaxWidth()` + по центру.
 - **`ScTopBarAction(painter: Painter, contentDescription, onClick)`** — иконка-действие справа в шапке: голая иконка без подложки/тени/рипла (`Box` 48 dp с `clickable(indication = null)`, внутри `Icon(painter)` размером `TopBarIconSize` 22 dp), между иконками — `TopBarActionGap`. Принимает `Painter`, не `ImageVector` (с переходом на свои drawable).
 - **`ScPressSurface(modifier, shape, selected, enabled, containerColor, role, contentPadding, elevationRaised, elevationPressed, bevel, bevelLightAlpha, bevelDarkAlpha, bevelWidth, onClick, content)`** и **`ScPressLabel(text)`** — см. «Нажатие». Чипы, кнопки, FAB, диалоговые кнопки, чекбокс. `elevationRaised/elevationPressed` — по дефолту `ScElevationRaised/Pressed`, переопределяет чекбокс (`CheckBoxElevation*`). `bevel = true` по умолчанию; чекбокс — `bevel = false`. `bevelLightAlpha`/`bevelDarkAlpha`/`bevelWidth` — по дефолту общие `ScBevel*`, переопределяют кирпичные FAB (`ScBevel*Fab`).
+- **`ScSnackbar(data: SnackbarData)`** (`components/ScSnackbar.kt`) — единый снекбар приложения:
+  `ScCard(containerColor = ScSnackbarContainer)` — белая карточка с тенью и фаской,
+  `ScText.main`, `onSurface`; подключается в `SnackbarHost(state, snackbar = { ScSnackbar(it) })`.
+  Белый — чтобы сообщение было видно сразу, не всматриваясь (раньше был серый `surface`).
+  Один на все экраны: новые снеки делать только через него.
 - **`scPressArea(onClick)`** — модификатор для текста внутри карточки (имя ингредиента, граммовка).
 - **`ScTextField(...)`** — своё поле ввода (см. «Поля ввода»). Заменил `OutlinedTextField` везде;
   `textFieldColors()` удалён (белое окно рисуется в decorationBox компонента).
@@ -427,9 +446,17 @@ enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
 - `textScale: Flow<TextScaleStep>` — по имени enum, неизвестное → `Default`.
 - **`exportUri: Flow<String?>`** — URI документа, в который последний раз выгружали (тихая перезапись). `setExportUri(uri?)`.
 - **`lastExportAt: Flow<Long>`** — время последнего успешного экспорта (0 = никогда). `setLastExportAt(millis)`.
+- **`lastAuthorSyncAt: Flow<Long>`** — когда авторская база последний раз приходила из сети
+  (0 = никогда). `setLastAuthorSyncAt(millis)`. Пишется только после успешного слияния;
+  из него — строка «Посл. обновл.: …» в «Опциях».
 - **`lastRecipeId: Flow<String?>`** — id последнего открытого рецепта. `setLastRecipeId(id?)`.
   Пишется при открытии рецепта из базы (`onRecipeClick` в `App.kt`), чистится при удалении рецепта;
   переживает перезапуск (DataStore).
+- **`newRecipeIds: Flow<Set<String>>` / `changedRecipeIds: Flow<Set<String>>`** — id рецептов
+  с метками «новый» и «изменён» в выдаче (только для рецептов **авторской базы**;
+  файловая загрузка и ассет меток не ставят). Методы: `syncAuthorMarks(added, changed, present)`,
+  `markRecipeSeen(id)`, `clearRecipeMarks()`. Старый ключ `unseen_recipe_ids`
+  вычищается при синхронизации (`legacyUnseenRecipeIdsKey`).
 - **`showAsm: Flow<Boolean>`** — показывать ли авторские рецепты в базе; по умолчанию `true`.
   `setShowAsm(show)`. Переключатель `+ ASM / − ASM` в шапке «Базы рецептов».
 - **`authorMode: Flow<Boolean>`** — включён ли авторский режим (введён авторский пароль).
@@ -487,7 +514,7 @@ enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
   Сейчас ограничений нет: пишем куда выбрали. Для настоящего CSV — сохранять в
   «Мои файлы» / внутреннюю память.
 - Сообщения в «Опциях»: `База выгружена` / `База загружена, новых: N, изменённых: M`
-  / `База не изменилась: N рецептов` (снекбар, свой `ScSnackbar` на `ScCard`).
+  / `База не изменилась: N рецептов` (снекбар — общий `components/ScSnackbar`, белая карточка).
   Компонент `DatabaseStatus(id: Long, message: String)` — id растёт, чтобы одинаковый
   текст показывался каждый раз.
 - Подпись под кнопками: `Посл. сохр.: dd.MM.yyyy HH:mm` (`ScText.main`).
@@ -513,6 +540,26 @@ enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
   (серая, не нажимается; отдельной карточки-сообщения нет). «База рецептов» → `RecipeBaseKey`,
   «Опции» → `OptionsKey`; `backStack.clear()` — разделы «равны».
 
+### Метка «новый» / «изменён» на карточке выдачи
+
+- Метки ставятся **только рецептам из авторской базы** (кнопка «Загрузить авторскую
+  базу»). Файловая загрузка («Загрузить базу») и база из ассета меток не ставят:
+  свой бэкап пользователь и так знает.
+  - `новый` — рецепт появился в базе впервые (`MergeResult.addedIds`);
+  - `изменён` — был в базе, но содержимое переписано (`MergeResult.changedIds`).
+- Обе метки — `ScListItem.badge`, `ScText.caption`, `onSurfaceVariant`, справа вверху
+  (`ListItemBadgePaddingEnd/Top`). Ширина метки измеряется `TextMeasurer` в `ScListItem`
+  (слова разной длины), и заголовок отнимает её + `ListItemBadgeGap`.
+- Снимаются при **первом открытии** рецепта (`onRecipeClick` → `markRecipeSeen`), а также
+  при удалении; при «Очистке базы» — `clearRecipeMarks`. Хранятся в DataStore —
+  переживают перезапуск.
+- Логика приоритета (`syncAuthorMarks`): `newSet = (было new + added) ∩ present − changed`,
+  `changedSet = (было changed + changed) ∩ present − newSet`. То есть если рецепт
+  был «новым» (не открыт) и ещё раз изменился — остаётся «новым»; «новый» сильнее
+  «изменённого». id, которых в базе нет, из меток выпадают.
+- App: `recordAuthorMarks(result)` вызывается только в `downloadAuthorBase`;
+  на файловой загрузке — ничего.
+
 ### «База рецептов» (`RecipeBaseScreen.kt`)
 - `ScTopAppBar("База рецептов", onMenuClick, note = "ASM", noteIcon = плюс/минус, onNoteClick = ...)` —
   в шапке **нет «+»** (переехал в FAB), а вместо него — **переключатель авторских рецептов**:
@@ -529,8 +576,9 @@ enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
 - **Поиск и выбор категории — в той же панели, что и заголовок** (слот `content` у `ScTopAppBar`). Поиск — `ScTextField`, placeholder **«название или категория»**, `textStyle = ScText.listPositions`; ищет по чистому `title` и по категории.
 - **Категория вместо чипов** — компонент `CategorySelectRow`: строка «Категория:» (`onSurfaceVariant`) + выбранное значение (`onSurface`, `weight(1f)`, `Ellipsis`) в `Row`, тап по всей строке (`scPressArea`) → `ScDialog` «Категория» со списком `RecipeCategories` (кнопки `ScPressSurface`, выбранная `selected`). Список: `AllCategories` первой строкой («Все»).
 - `LazyColumn` из `ScListItem` — `title = recipe.displayTitle` (у авторского дорисовывается
-  ` (asm)`), `key = { it.id }`; зазор между карточками — **`ScDimens.ListItemGap`** (свой токен,
-  не общий `ItemGap`); `onClick` → экран рецепта.
+  ` (asm)`), `badge` — «новый»/«изменён» по `newIds`/`changedIds` (см. «Метка»),
+  `key = { it.id }`; зазор между карточками — **`ScDimens.ListItemGap`**
+  (свой токен, не общий `ItemGap`); `onClick` → экран рецепта.
 - Фильтрация: категория + поиск + `byAuthor = showAsm || !recipe.isAuthorRecipe`.
   Пустое состояние — «Ничего не найдено».
 
@@ -547,14 +595,68 @@ enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
   `ButtonPaddingV` у неё не задаются. Выбранная — акцентная (`ScPressedContainer`).
 - Карточка-шутка **«Тёмная тема»**: просто текст — «А нет никакой тёмной темы в приложении -
   нефиг лазить на кухне по ночам!», `ScText.main`.
-- Карточка «База рецептов»: две кнопки «Выгрузить базу» / «Загрузить базу»
-  (тоже `ScPressSurface`), ниже — `Посл. сохр.: …` когда есть.
-- `databaseStatus: DatabaseStatus?` — снекбар (`ScSnackbar` на `ScCard`), ключ `id`.
+- Карточка «База рецептов»: под заголовком — две строки-счётчика **«Своих рецептов: N»**
+  и **«Авторских рецептов: M»** (`CounterLine`, `ScText.main`,
+  `onSurfaceVariant`; числа — `recipes.count { isAuthorRecipe }` из `App`,
+  передаются как `ownCount`/`authorCount: Int?`), затем две кнопки «Выгрузить базу» /
+  «Загрузить базу», внизу — `Посл. сохр.: dd.MM.yyyy HH:mm`.
+  Склонения у счётчиков нет — форма всегда одна («Своих рецептов: 1»).
+- Карточка **«Авторские рецепты»** (отдельная, сразу за базой) — сеть, а не файл:
+  две кнопки — **«Проверить новые»** и **«Загрузить авторскую базу»**, ниже —
+  `Посл. обновл.: dd.MM.yyyy HH:mm` (когда есть). Обе кнопки заняты, пока идёт любой
+  из двух запросов (`AuthorBaseBusy { None, Check, Download }`, `enabled = false`),
+  подпись у нажатой меняется на «Проверяю…» / «Загружаю…» (`ScPressLabel(enabled)`
+  приглушает текст).
+- **«Проверить новые»** (`App.kt` → `checkAuthorBase`): `AuthorBase.download()` →
+  `recipesRepository.check(csv)` — то же слияние по `id`, но **без записи** (файл и
+  `recipes` целы). Снекбар говорит только про ход («Проверяю новые рецепты…»), а
+  **результат** ложится строкой `checkLabel` в саму карточку — **над** «Посл. обновл.»:
+  «Проверено: 28 рецептов, новых нет» / «Проверено: 28 рецептов, новых: 1
+  [, изменённых: M]» (`checkMessage` + `pluralRecipes`). Строка живёт,
+  пока базу не загрузят или не проверят заново (`checkLabel` — `remember` в `App`,
+  перезапуск не переживает — это ответ на конкретную проверку). Отказ сети идёт в
+  снекбар (как и раньше). `lastAuthorSyncAt` не обновляет.
+- **«Загрузить авторскую базу»** (`App.kt` → `downloadAuthorBase`): те же скачивание
+  и слияние, но с записью (`recipesRepository.import`) — см. «Ссылка на авторскую
+  базу» ниже. Пока идёт загрузка, кнопка `enabled = false` с подписью «Загружаю…».
+  Успех пишет `lastAuthorSyncAt` и говорит «Авторская база загружена, новых: N,
+  изменённых: M» / «Авторская база не изменилась: N рецептов»; отказ — «Не удалось
+  получить авторскую базу: нет связи / сервер не ответил / сервер ответил 404 /
+  файл слишком большой / ответ не похож на базу рецептов». Текст сообщений о слиянии
+  — одна функция `mergeMessage(subject, result)` (общая с «Загрузить базу»).
+- **Ссылка на авторскую базу** — Google Диск: `.../file/d/<id>/view` отдаёт HTML,
+  поэтому в коде прямая `https://drive.google.com/uc?export=download&id=...`
+  (редирект на `drive.usercontent.google.com` следует `HttpURLConnection` сам).
+  Файл — 59 КБ, 28 рецептов, все с `asm`, формат = наш CSV. **`INTERNET` в манифесте** —
+  единственное разрешение, которое понадобилось.
+  Грабли: Диск на закрытую ссылку/квоту отдаёт HTML — отбивается `RecipeCsv.looksLikeBase`
+  (в шапке есть все колонки, порядок не важен). Слияние по `id`: правка авторского
+  рецепта с телефона будет переписана сетью, а локально удалённый asm-рецепт вернётся.
+  **Согласованные правила (не менять без спроса):** только по кнопке — никаких тихих
+  или фоновых загрузок при запуске/по расписанию; версии и даты файла на Диске не
+  сравниваются (пользователь сам решает, нужна ли свежая база); `+ ASM / − ASM`
+  на кнопку не влияет — она есть всегда и грузит в базу всё, что в файле.
+- `databaseStatus: DatabaseStatus?` — снекбар (общий `components/ScSnackbar` — белая
+  `ScCard` с заливкой `ScSnackbarContainer`), ключ `id`.
 - **Карточка «Авторский режим»**: пока `authorMode = false` — `ScTextField` (пароль,
   `KeyboardType.Password`) + кнопка «Войти»; при верном пароле (`AuthorPassword.isAuthorPassword`)
   → `setAuthorMode(true)` + снекбар «Режим автора включён», иначе — «Неверный пароль».
   Когда режим включён — вместо поля строка «Режим автора включён» (выйти нельзя).
   Параметры: `authorMode: Boolean`, `onAuthorPassword: (String) -> Unit` (± `OptionsDestination`).
+  - **Карточка «Очистка базы»** (последняя в «Опциях», после «Авторского режима»):
+  строка «Все рецепты будут удалены из базы.» + кнопка «Очистить базу». По нажатию —
+  **двойное подтверждение**, как у удаления рецепта (`ClearStep { None, First, Second }`,
+  приватный enum в `OptionsScreen.kt`): первый `ScDialog` «Очистить базу?» → «Очистить» /
+  «Отмена» (переводит на `Second`, а не чистит), второй — «Точно очистить?» /
+  «База будет очищена окончательно: все рецепты пропадут.» / «Точно очистить» / «Отмена» →
+  `onClearDatabase()`. Шаг живёт в `clearStep` (`remember` в `OptionsScreen`).
+  Сама очистка — `App.clearDatabase` → `RecipeRepository.clear()`: файл переписывается
+  одной шапкой (`RecipeCsv.encode(emptyList())`, valid пустая база), `recipes` пустеет,
+  сбрасываются `lastRecipeId` и `checkLabel`, снимаются метки `clearRecipeMarks()`;
+  снекбар «База очищена» / «База и так пуста». Параметр `onClearDatabase: () -> Unit`.
+  В `ScBaseAssetTest` пустой ассет не пройдёт (тест хочет непустой) — для пустой сборки
+  тесты не гонять; в `RecipeCsvTest` есть тест «encode(emptyList) → BOM + шапка →
+  decode = пусто».
 
 ### Авторский режим (авторские рецепты)
 
@@ -597,8 +699,8 @@ enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
   Удаление пишет файл базы сразу и необратимо. Копирование — `confirmCopy` → `onCopyClick`.
 - В диалогах показывается `recipe.displayTitle`.
 - Список ингредиентов — **одна `ScCard`**, строки `IngredientRow` разделены
-  пунктирным `IngredientDivider` (нарисован в `drawBehind`, штрихи
-  `IngredientDividerDash`/`Gap`, отступы `Start`/`End`, без фейда).
+  пунктирным `ScDashedDivider` (`startInset = IngredientDividerStart`,
+  `endInset = IngredientDividerEnd`; было — приватная `IngredientDivider`), без фейда.
 - Строка ингредиента (по центру высоты): `CheckBoxButton` → имя (`maxLines = 3`,
   `maxWidth = IngredientNameMaxWidth`, тап → `NameDialog` с полным названием) →
   карандаш `painterResource(sc_ic_edit)` цвета `ScFabContainer` (если его правили) →
@@ -661,7 +763,7 @@ enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
   `UnitField` — `listPositions`; описание — `main` + `TextAlign.Justify` (как на «Рецепте»).
 - **Высота поля** — `ScDimens.FieldHeight` (50 dp) — внутри `ScTextField` (см. «Поля ввода»);
   текст по центру окна, ничего не обрезается.
-- Ингредиенты — одна `ScCard`, строки `EditorIngredientRow` разделены **тем же пунктиром**, что на «Рецепте» (`EditorIngredientDivider()` — копия `IngredientDivider`, те же токены `IngredientDivider*`):
+- Ингредиенты — одна `ScCard`, строки `EditorIngredientRow` разделены **тем же пунктиром**, что на «Рецепте» (`ScDashedDivider` с `IngredientDividerStart/End`; своя копия `EditorIngredientDivider` удалена):
   **имя — на всю ширину** (`maxLines = IngredientNameMaxLines` — до 3 строк), под ним Row:
   граммовка (`filterAmountInput`, `EditorAmountFieldWidth` = 144 dp) + `UnitField` (белое окно,
   `ScTextField` с `enabled = false` + слой тапа поверх — по тапу диалог-кнопки выбора единицы)
@@ -771,9 +873,12 @@ enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
 - **Drawer**: «Меню» — `screenTitle`, пункты — `scListItem` (`listPositions`).
 ## Тесты / сборка / CI
 
-- `./gradlew :app:assembleDebug`, `./gradlew :app:testDebugUnitTest` — **67 юнит-тестов**, зелёные:
+- `./gradlew :app:assembleDebug`, `./gradlew :app:testDebugUnitTest` — **76 юнит-тестов**, зелёные:
   `RecipeCsvTest`, `RecipeMergeTest`, `RecipeScalerTest`, `RecipeDraftTest`, `RecipePermissionTest`,
-  `ScBaseAssetTest` (+ `ExampleUnitTest`).
+  `RecipeCountsTest`, `ScBaseAssetTest` (+ `ExampleUnitTest`).
+  `RecipeCountsTest` — согласование слова «рецепт» (`pluralRecipes`) для строки
+  «Проверено: 28 рецептов, новых нет»; счётчики в карточке базы без склонения.
+  `RecipeMergeTest` — плюс проверка `addedIds` (только новые) и `changedIds` (изменённые).
   В `RecipeCsvTest` — колонки `id`/`Автор`, fill-down, round-trip, ошибки формата.
   В `RecipeMergeTest` — слияние по `id`, «одинаковое название ≠ один рецепт».
   В `RecipeDraftTest` — `from`/`toRecipe` (round-trip), `copyOf` (копия теряет авторство, снимает `(asm)`),
@@ -791,6 +896,23 @@ enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
 - **Последний коммит: `1b9124c` «Шапка-панель с поиском и категорией, системные панели,
   штамп, фаска FAB»** (запушен). Предыдущий — `d838178` «Авторский режим, id рецептов,
   колонка «Автор», бевел и молочный акцент».
+- **Не закоммичено (сделано после `1b9124c`):** кнопка «Авторская база» в «Опциях» —
+  `data/AuthorBase.kt` (`AUTHOR_BASE_URL`, `download()`), `RecipeCsv.looksLikeBase`,
+  `INTERNET` в манифесте, `SettingsRepository.lastAuthorSyncAt`, кнопка в `OptionsScreen`
+  (`DatabaseButton(enabled)`, `ScPressLabel(enabled)`), `App.syncAuthorBase` + `mergeMessage`,
+  строка «Посл. обновл.: …», 3 новых теста на `looksLikeBase` (70 всего).
+  Плюс общий пунктир `components/ScDashedDivider.kt` (бывшие приватные `IngredientDivider`
+  и `EditorIngredientDivider` удалены; в «Опциях» пунктир больше не нужен — там теперь две
+  отдельные карточки). «Опции»: карточка «База рецептов» (выгрузка/загрузка файла +
+  «Посл. сохр.») и **отдельная карточка «Авторские рецепты»** — «Проверить новые»
+  (сверка без записи, `RecipeRepository.check`) и «Загрузить авторскую базу» (слияние
+  с записью) + «Посл. обновл.». Занятость обеих кнопок — `AuthorBaseBusy`.
+  Проверено на устройстве: «Проверить новые» — снекбар «Проверяю новые рецепты…»,
+  затем строка в карточке «Проверено: 28 рецептов, новых нет» (и «новых: 1» после удаления
+  asm-рецепта), при этом файл базы действительно не тронут; «Загрузить авторскую базу»
+  возвращает рецепт («загружена, новых: 1») и **убирает строку проверки**.
+  **Подпись «Загрузить авторскую базу»:** 22 sp ExtraBold влезает в кнопку в одну строку
+  при обычном размере текста; при «+15» переносится на две строки (кнопка растёт).
 - **В коммите `1b9124c`:**
   - **системные панели** (статус-бар и навигация) — `SystemBarStyle.light(scrim, scrim)`;
     на API 29+ `Color.TRANSPARENT` (панель прозрачна, сквозь градиент), на 23–28 —
@@ -923,8 +1045,8 @@ enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
 - **Шрифт** — `WixMadeforFamily` (вариативный `wght` 400..800, `FontVariation.weight`), max вес — ExtraBold 800 (Black нет). Вариант «пошибче» — только смена семейства (были Manrope 800, Nunito 900, Montserrat 900; Wix самый плотный по x-height).
 - **Экран «Редактор»** — три режима: новый, правка, копия (см. «Редактор»). Карандаш и копирование на «Рецепте» подключены.
 - **Шаринг рецепта** (`onShareClick` на «Рецепте») — всё ещё заглушка.
-- **Кнопка «Получить авторскую базу»** — следующий шаг (чтобы asm-рецепты приходили сами,
-  без ручной загрузки CSV через «Опции»). См. `TODO.md`.
+- **Кнопка «Авторская база»** — сделана (см. «Опции»): качает CSV с Диска по постоянной ссылке
+  и вливает слиянием. См. `TODO.md`.
 - **Авторское редактируется автором (режим автора), пользователь — только копирует.** Проверка — `canModify`.
 - `LogoSize` в dp — логотип **не** масштабируется вместе с размером текста.
 - Drawer: свайпа нет (сознательно), закрытие — по Back/скрим-тап.
@@ -941,6 +1063,11 @@ enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
 - Скриншоты: `adb shell screencap -p /sdcard/x.png` + `adb pull` — складывать
   в `.artifacts/.../scratch/`, затем `read_file` (картинка читается).
 - UI проверяли через `ui_state` (дерево) — сверять bounds/тексты.
+- **Грабли координат**: `ui_state`/`uiautomator` отдают главное окно в **810×1800**,
+  а экран N770F — **1080×2400**, поэтому `adb shell input tap` ждёт координату из дерева,
+  умноженную на **4/3**. **У диалогов (своё окно) пересчёт другой:** карточка диалога на
+  скриншоте занимает x≈144..936, y по высоте ≈×1.33 от дампа — надёжнее вычислять центр
+  по скриншоту (светлая карточка на затемнённом фоне), чем брать bounds из дампа.
 - Правки — через `write_file` / `replace_file_content` / `multi_replace_file_content`; **кириллицу не заменять через PowerShell**.
 - Сборка: `gradle_build(:app:testDebugUnitTest :app:assembleDebug)`; деплой:
   `adb install -r app/build/outputs/apk/debug/app-debug.apk`.
