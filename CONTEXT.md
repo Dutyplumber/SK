@@ -7,9 +7,9 @@
 
 - Общается **по-русски**, короткими фразами; часто скидывает скриншоты — их
   нужно смотреть и сверять с `ui_state` (bounds, тексты).
-- Дизайн: **мягкий, молочный, приглушённый**. Только серый монохром + **белый**
-  акцент (`ScPressedPeach` = `#FFFFFF`). Одно цветное пятно — кирпичный FAB
-  (`ScFabContainer = #B57A63`).
+- Дизайн: **мягкий, молочный, приглушённый**. Серый монохром + **молочный акцент**
+  (`ScPressedPeach` = `#E7D8D2` — 20% кирпича в белом; имя историческое). Одно цветное
+  пятно — кирпичный FAB (`ScFabContainer = #B57A63`).
 - Всё «raised» — карточки, кнопки, чипы, шапка, меню: через `ScElevationRaised`.
 - Отступы только из `ScDimens`, текст только `ScText.*`, тени только
   `ScElevationRaised/Pressed`. Никаких магических чисел в экранах.
@@ -73,25 +73,33 @@ Android-приложение-справочник рецептов. Три эк�
 app/src/main/java/com/sc/app/
 ├── MainActivity.kt           — только точка входа: enableEdgeToEdge + setContent { App() }
 ├── data/
-│   ├── SettingsRepository.kt — DataStore: текст. размер, экспорт-uri, время экспорта
+│   ├── SettingsRepository.kt — DataStore: текст. размер, экспорт-uri, время экспорта,
+│   │                          showAsm, authorMode, lastRecipeId
+│   ├── AuthorPassword.kt     — SHA-256 хеш авторского пароля + isAuthorPassword(input)
 │   ├── RecipeCsv.kt          — CSV-кодек базы (encode/decode, RFC 4180, BOM, склейка строк)
-│   ├── RecipeMerge.kt        — слияние файла в базу (added/changed/unchanged)
-│   └── RecipeRepository.kt   — файл filesDir/sc_base/sc_base.csv, load/export/import
+│   ├── RecipeMerge.kt        — слияние файла в базу по id (added/changed/unchanged)
+│   └── RecipeRepository.kt   — файл filesDir/sc_base/sc_base.csv, load/export/import,
+│                              add(recipe, author) / update / delete с authorMode
 └── ui/
     ├── App.kt                — корень: тема + фон + drawer + NavDisplay + файлпикеры
     ├── PersistableCreateDocument.kt — свой контракт CreateDocument с persistable-грантом
     ├── components/
-    │   ├── ScTopAppBar.kt    — шапка (hamburger или стрелка назад, note в скобках) + ScTopBarAction(painter)
+    │   ├── ScDialog.kt       — ScDialog + DialogText/DialogButtons/DialogTitle/DialogBody/
+    │   │                       DialogAction/DialogActionColor (общие для всех экранов)
+    │   ├── ScTopAppBar.kt    — шапка (hamburger или стрелка назад, note + noteIcon + onNoteClick)
+    │   │                       + ScTopBarAction(painter)
     │   ├── ScListItem.kt     — карточка-строка: только title (+onClick); subtitle/trailing удалены,
     │   │                       `maxLines = 2`, высота — `ScDimens.ListItemPaddingV`
     │   └── ScTextField.kt    — своё поле ввода (BasicTextField + decorationBox): высота `FieldHeight`,
     │                           плейсхолдер `ScPlaceholder` (скрыт в фокусе), `ScKeyboardOptions`,
-    │                           `placeholderStyle` (своя текстовая роль подсказки)
+    │                           `placeholderStyle`, внутренняя тень (`innerShadow`)
     ├── ScAutoScroll.kt     — scBringCursorIntoView, scBringIntoViewOnFocus, rememberImeVisible/BottomPx,
     │                           ImplicitBlurOnImeHide
     ├── model/
-    │   ├── Recipe.kt         — Recipe, Ingredient, RecipeCategories, RecipeUnits
-    │   ├── RecipeDraft.kt    — IngredientDraft, RecipeDraft (from/copyOf/toRecipe)
+    │   ├── Recipe.kt         — Recipe(id, author), Ingredient, RecipeCategories, RecipeUnits,
+    │   │                       AuthorSuffix, displayTitle, isAuthorRecipe, canModify(authorMode),
+    │   │                       newRecipeId()
+    │   ├── RecipeDraft.kt    — IngredientDraft, RecipeDraft (from/copyOf/toRecipe, hasAuthorSuffix)
     │   └── RecipeScaler.kt   — состояние пересчёта: RecipeState, scaleFactorFor,
     │                           roundToOneDecimal, formatAmount, filterAmountInput
     ├── screens/
@@ -101,10 +109,11 @@ app/src/main/java/com/sc/app/
     │   │                       RecipeDetailDestination, OptionsDestination,
     │   │                       RecipeEditorDestination
     │   ├── StartScreen.kt    — «Старт»: одна карточка, логотип, три кнопки, подпись
-    │   ├── RecipeBaseScreen.kt — «База рецептов» (клик по карточке → рецепт, «+» → редактор)
+    │   ├── RecipeBaseScreen.kt — «База рецептов» (клик → рецепт, FAB → редактор, «+ ASM»,
+    │   │                       справка «и»)
     │   ├── RecipeDetailScreen.kt — «Рецепт» + RecipeNotFoundScreen
     │   ├── RecipeEditorScreen.kt — «Новый рецепт» (пустой: только шапка + назад)
-    │   └── OptionsScreen.kt  — «Опции»: размер текста + база рецептов
+    │   └── OptionsScreen.kt  — «Опции»: размер текста + база рецептов + «Авторский»
     └── theme/
         ├── Color.kt          — палитра (только light) + градиент + ScInputBackground + ScFabContainer
         ├── Font.kt           — WixMadeforFamily (вариативный wght 400..800)
@@ -123,9 +132,9 @@ app/src/main/java/com/sc/app/
 
 ## Дизайн-система
 
-### Цвет — только серый + белый акцент
+### Цвет — серый монохром + молочный акцент
 
-Палитра монохромная (R=G=B), светлая тема **единственная** (тёмной нет и не будет).
+Палитра монохромная (R=G=B), светлая тема **единственная** (тёмной нет и не будет — на «Опциях» есть шуточная карточка «Тёмная тема»: «А нет никакой тёмной темы в приложении - нефиг лазить на кухне по ночам!»).
 
 | Токен | Значение |
 |---|---|
@@ -136,19 +145,21 @@ app/src/main/java/com/sc/app/
 | `outlineVariant` | `#CFCFCF` |
 | `ScGradientTopLight` / `BottomLight` | `#EDEDED` → `#A3A3A3` |
 | `ScInputBackground` (поля ввода) | **`#FFFFFF`**, без рамки |
-| **`ScPressedPeach`** (единственный акцент, белый) | **`#FFFFFF`** |
+| **`ScPressedPeach`** (единственный акцент — молочный кирпич) | **`#E7D8D2`** |
 | `ScPressedContainer` | синоним `ScPressedPeach` — заливка нажатой/выбранной поверхности |
 | **`ScCheckBoxIdle`** (пустой чекбокс) | **`#F2F2F2`** — свой тон, чуть светлее `surface` |
 | **`ScFabContainer`** (круглая кнопка «Сброс», карандаш) | **`#B57A63`** — единственное цветное пятно в приложении |
 
-`ScPressedPeach` / `ScPressedContainer` (`#FFFFFF`) используется:
-1. заливка карточки/кнопки/чипа, пока она нажата;
-2. фон выбранной кнопки `OptionButton` («−15 / Норм / +15»);
-3. фон выбранного чипа категории.
+`ScPressedPeach` / `ScPressedContainer` (`#E7D8D2`) используется:
+1. заливка карточки/кнопки/чипа, пока она нажата (и `ScCard`);
+2. фон выбранной кнопки размера текста (`OptionButton`);
+3. фон выбранного чипа категории;
+4. выбранный чекбокс (`selected`).
 
-Цвет менялся с терракоты `#E7C3AF`: ripple убран, и «нажатие = белая
-поверхность» оказалось единым и хорошо читаемым языком (см. «Нажатие»).
-Название `ScPressedPeach` — историческое, не переименовывали.
+`ScPressedPeach` — молочный вариант кирпича: `#B57A63` × 20% + белый × 80% → `#E7D8D2`.
+Цвет менялся с терракоты `#E7C3AF` → белый `#FFFFFF` (когда убрали ripple) → теперь
+снова тёплый, но сильно разбавленный белым. На нём читается чёрный `onSurface`.
+Крутить — одна строка в `Color.kt` (клик по квадратику → палитра). Имя `ScPressedPeach` историческое.
 
 `ScFabContainer` (`#B57A63`) — приглушённый кирпич: им же тонирован
 карандаш  в строке изменённого ингредиента (`Icons.Filled.Edit`).
@@ -237,15 +248,18 @@ Ripple в приложении выключен глобально (`LocalRipple
 | `ItemGap` | 8.dp |
 | `CardPaddingH` / `CardPaddingV` | 25 / 14 dp |
 | `ListItemPaddingV` | **22.dp** — свой вертикальный отступ карточки выдачи (ScListItem), не трогает остальные карточки |
+| `ListItemGap` | **6.dp** — зазор между карточками выдачи на «Базе рецептов», свой токен (отделён от `ItemGap`) |
 | `CardRadius` | 8.dp |
 | `ChipRadius` / `ChipShape` | 8.dp — одна форма на все «нажимаемые» поверхности |
 | `ChipPaddingH/V` | **15** / 6 dp (было 5 — чипы стали шире) |
 | `ButtonPaddingH/V` | 16 / 10 dp |
+| `OptionButtonHeight` | **44.dp** — высота кнопок размера текста (одна на все три; по средней ступени) |
 | `DialogButtonPaddingH/V` | 24 / 16 dp |
 | `DialogButtonGap` | 8.dp |
 | `InputFieldRadius` | 8.dp — скругление поля поиска / ввода |
 | `FieldHeight` | **50 dp** — высота любого поля ввода (`ScTextField`) |
 | `FieldInnerPaddingH` / `FieldInnerPaddingV` | 16 / 6 dp — отступ текста внутри белого окна полей |
+| `FieldInnerShadowRadius/OffsetX/OffsetY/ALPHA` | 3 / 1 / 2 dp / 0.5f — внутренняя тень поля («прорезанное» окно), см. «Поля ввода» |
 | `EmptyStateTop` | 20.dp |
 | `ListEndGap` | 10.dp |
 | `DrawerHeaderGap` | 36.dp — зазор между шапкой drawer и первым пунктом |
@@ -287,16 +301,37 @@ Ripple в приложении выключен глобально (`LocalRipple
 - `ScElevationRaised = 16.dp` (прошло 8 → 16)
 - `ScElevationPressed = 6.dp` (3 → 6)
 
-Тени — платформенный `Modifier.shadow` через `ScShadow(elevation, shape)`;
-отклонённый эксперимент с `dropShadow`/`innerShadow` (см. «История откатов»).
+Тени — платформенный `Modifier.shadow` через `ScShadow(elevation, shape)`.
+
+### Бевел (выпуклая фаска) — `Modifier.scBevel(shape)`
+
+Карточки и нажимаемые поверхности **выпуклые**: по контуру идёт светлая грань
+(блик) и тёмная (тень внизу-справа). Готово через `drawBehind` + `drawOutline(Stroke)`
+по `Outline` формы (повторяет скругление без ручной геометрии).
+
+- Светлая обводка — по **всему** контуру (`Color.White` × `ScBevelLightAlpha`).
+- Тёмная — градиентом (`Brush.verticalGradient`/`horizontalGradient`), прозрачна до
+  `ScBevelGradientStart`, набирает `ScBevelDarkAlpha` к краю — **граница со светлой
+  размыта** (clipRect-обрезка по середине давала резкий стык).
+- Порядок в цепочке: `.background(...)` → `.scBevel(shape)` → `.clickable`.
+
+Токены (`ScElevation.kt`): `ScBevelWidth` (3 dp), `ScBevelLightAlpha` (0.5f),
+`ScBevelDarkAlpha` (0.1f), `ScBevelGradientStart` (0.45f).
+
+**Включён по умолчанию**: `ScCard(bevel = true)` и `ScPressSurface(bevel = true)` —
+то есть фаска у всех карточек (диалоги, опции, рецепт, редактор, старт, снэкбар),
+чипов, кнопок, FAB. **Исключения**: карточка логотипа на «Старте` (bevel = false` —
+поверх картинка), чекбокс (`bevel = false` — квадрат 16 dp, фаска его съест).
+Шапка (M3 `TopAppBar`) и поля ввода (`ScTextField`) — не через `ScCard`/`ScPressSurface`,
+их бевел не задел.
 
 ### Компоненты
 
-- **`ScCard(modifier, onClick, containerColor)`** — `shadow` + `clip(RoundedCornerShape(CardRadius))` + `background(surface или containerColor)`; при нажатии — тень 3 → 6 dp и белая заливка.
+- **`ScCard(modifier, onClick, containerColor, bevel)`** — `shadow` + `clip(RoundedCornerShape(CardRadius))` + `background(surface или containerColor)` + `scBevel` (по дефолту `bevel = true`); при нажатии — тень 16 → 6 dp и заливка `ScPressedContainer`.
 - **`ScListItem(title, onClick, containerColor)`** — `ScCard` + `Row`, **только заголовок** (`ScText.listPositions`); `subtitle`/`trailing` и `SingleLineTitle` удалены; `maxLines = 2`, `overflow = Ellipsis`, отступ по вертикали — `ScDimens.ListItemPaddingV`.
 - **`ScTopAppBar(title, onMenuClick, onBackClick, note, actions)`** — raised, скругление снизу 20 dp; `onBackClick` заменяет гамбургер на стрелку (`painterResource(R.drawable.sc_ic_arrow_back)`), меню — `sc_ic_menu`; `note` — слово в скобках right после названия на той же базовой линии (`alignByBaseline()`), `ScText.listPositions`, например «(пересчитан)». Заголовок — **одна строка**, при нехватке ширины обрезается многоточием (`weight(1f, fill = false)`), чтобы не выдавить `actions`.
 - **`ScTopBarAction(painter: Painter, contentDescription, onClick)`** — иконка-действие справа в шапке: голая иконка без подложки/тени/рипла (`Box` 48 dp с `clickable(indication = null)`, внутри `Icon(painter)` размером `TopBarIconSize` 22 dp), между иконками — `TopBarActionGap`. Принимает `Painter`, не `ImageVector` (с переходом на свои drawable).
-- **`ScPressSurface(modifier, shape, selected, enabled, containerColor, role, contentPadding, elevationRaised, elevationPressed, onClick, content)`** и **`ScPressLabel(text)`** — см. «Нажатие». Чипы, кнопки, FAB, диалоговые кнопки, чекбокс. `elevationRaised/elevationPressed` — по дефолту `ScElevationRaised/Pressed`, переопределяет чекбокс (`CheckBoxElevation*`).
+- **`ScPressSurface(modifier, shape, selected, enabled, containerColor, role, contentPadding, elevationRaised, elevationPressed, bevel, onClick, content)`** и **`ScPressLabel(text)`** — см. «Нажатие». Чипы, кнопки, FAB, диалоговые кнопки, чекбокс. `elevationRaised/elevationPressed` — по дефолту `ScElevationRaised/Pressed`, переопределяет чекбокс (`CheckBoxElevation*`). `bevel = true` по умолчанию; чекбокс — `bevel = false`.
 - **`scPressArea(onClick)`** — модификатор для текста внутри карточки (имя ингредиента, граммовка).
 - **`ScTextField(...)`** — своё поле ввода (см. «Поля ввода»). Заменил `OutlinedTextField` везде;
   `textFieldColors()` удалён (белое окно рисуется в decorationBox компонента).
@@ -354,25 +389,41 @@ Ripple в приложении выключен глобально (`LocalRipple
 - `textScale: Flow<TextScaleStep>` — по имени enum, неизвестное → `Default`.
 - **`exportUri: Flow<String?>`** — URI документа, в который последний раз выгружали (тихая перезапись). `setExportUri(uri?)`.
 - **`lastExportAt: Flow<Long>`** — время последнего успешного экспорта (0 = никогда). `setLastExportAt(millis)`.
-- **`lastRecipeId: Flow<String?>`** — id (название) последнего открытого рецепта. `setLastRecipeId(id?)`.
+- **`lastRecipeId: Flow<String?>`** — id последнего открытого рецепта. `setLastRecipeId(id?)`.
   Пишется при открытии рецепта из базы (`onRecipeClick` в `App.kt`), чистится при удалении рецепта;
   переживает перезапуск (DataStore).
+- **`showAsm: Flow<Boolean>`** — показывать ли авторские рецепты в базе; по умолчанию `true`.
+  `setShowAsm(show)`. Переключатель `+ ASM / − ASM` в шапке «Базы рецептов».
+- **`authorMode: Flow<Boolean>`** — включён ли авторский режим (введён авторский пароль).
+  `setAuthorMode(enabled)`. **Выхода нет** — до переустановки приложения. В режиме
+  новые рецепты получают метку автора, а авторские можно править/удалять.
 - В `App.kt` всё читается `collectAsState(initial = …)` — DataStore единственный источник правды.
 
 ## База рецептов (CSV, наружный файл)
 
 ### Формат `sc_base.csv`
 
-Шапка: `Название рецепта,Категория,Ингредиент,Граммовка,Единица измерения,Описание рецепта`
+Шапка (8 колонок): `id,Название рецепта,Категория,Ингредиент,Граммовка,Единица измерения,Описание рецепта,Автор`
 
-- **одна строка = один ингредиент**; поля рецепта (название/категория/описание)
+- **`id`** — отдельный от названия ключ рецепта: 22 символа base64url (128 бит,
+  `SecureRandom`), выдаётся один раз функцией `newRecipeId()` при создании рецепта и
+  **никогда не меняется** (переименование — не новый рецепт). В ассете у всех 28 id
+  свои. **`Recipe.id` больше НЕ название** — поэтому два «Блины» (свой и авторский)
+  мирно живут рядом, а слияние идёт по `id` (`mergeRecipes` ключуется на `Recipe::id`).
+- **`Автор`** — метка авторского рецепта: `asm` или пусто. Это **единственный**
+  источник признака (`Recipe.author` / `isAuthorRecipe`). В `Recipe.kt` также
+  `const val AuthorSuffix = "(asm)"` и `Recipe.displayTitle` — имя для показа:
+  у авторского справа дорисовывается ` (asm)`, **в данных названия чистые**.
+- **одна строка = один ингредиент**; поля рецепта (id/название/категория/описание/автор)
   пишутся **один раз** — в строке первого ингредиента, остальные строки этих колонок
   пустые (`fill-down`). На чтении `decode` наследует значение сверху.
 - Разделитель — запятая, RFC 4180 (кавычки для `,` `"` переводов строк), **BOM**,
   переводы строк `\r\n` (Excel-friendly).
-- `RecipeCategories`: Завтраки, Первое, Второе, Салаты и закуски, ВДХ, Прочее
+- `RecipeCategories`: Завтраки, Первое, Второе, Салаты и закуски, ВДХ, Напитки, Прочее
   (+ `AllCategories = "Все"` — первый чип = без фильтра).
 - `RecipeUnits`: г, кг, мл, л, шт.
+- **Ассет `assets/sc_base.csv`** — 28 рецептов, у всех `id` и `asm` в колонке «Автор»,
+  названия чистые (без суффикса).
 
 Код: `data/RecipeCsv.kt` (`encode/decode`, `FormatException` с русским текстом),
 `data/RecipeMerge.kt` (`mergeRecipes` → `MergeResult(recipes, added, changed, unchanged)`).
@@ -424,36 +475,89 @@ Ripple в приложении выключен глобально (`LocalRipple
   «Опции» → `OptionsKey`; `backStack.clear()` — разделы «равны».
 
 ### «База рецептов» (`RecipeBaseScreen.kt`)
-- `ScTopAppBar("База рецептов", onMenuClick, actions = { Spacer(width(TopBarActionGap)); ScTopBarAction(painterResource(R.drawable.sc_ic_add), "Новый рецепт", onAddRecipeClick) })` — «+» в шапке открывает «Редактор».
+- `ScTopAppBar("База рецептов", onMenuClick, note = "ASM", noteIcon = плюс/минус, onNoteClick = ...)` —
+  в шапке **нет «+»** (переехал в FAB), а вместо него — **переключатель авторских рецептов**:
+  `База рецептов + ASM` (видны, по умолчанию) ↔ `База рецептов − ASM` (только своё).
+  Знак — глиф `sc_ic_add`/`sc_ic_minus` (24 dp, `TopBarNoteIconSize`), `ScText.screenTitle`,
+  чёрный (`onSurface`), сидит на базовой линии; нажатие — вся группа «глиф + ASM»
+  (`scPressArea`, без рипла). Значение — `showAsm` в DataStore (`onShowAsmChange`).
+  ASM — **дополнение**, не фильтр: категория и поиск действуют на всё вместе.
+- Справа в шапке — иконка **справки** (`sc_ic_info`, `ScTopBarAction`) → `ScDialog`
+  с заголовком «Как пользоваться базой» и текстом `BASE_HELP` (`.copy(textAlign = TextAlign.Justify)`).
+  Кнопок в диалоге нет: закрывается тапом снаружи / системным «назад».
+- **Новый рецепт** — кирпичная круглая **FAB** (`AddRecipeFab`, `ScFabContainer`, `sc_ic_add`) —
+  вместо прежнего «+» в шапке; внизу списка — `Spacer(FabScrollGap)`.
 - Поиск — `ScTextField` (свой компонент, см. «Поля ввода»): placeholder
-  **«название или категория»**, `textStyle = ScText.listPositions`.
+  **«название или категория»**, `textStyle = ScText.listPositions`; ищет по чистому `title`.
 - Ряд чипов категорий — **`ScPressSurface` + `ScPressLabel`** (не `FilterChip`); первый чип — `Все`.
-- `LazyColumn` из `ScListItem` — **только название** (категория/подпись и trailing удалены из карточки),
-  `onClick` → открывает экран рецепта.
-- Фильтрация по тексту и категории; пустое состояние — «Ничего не найдено».
+- `LazyColumn` из `ScListItem` — `title = recipe.displayTitle` (у авторского дорисовывается
+  ` (asm)`), `key = { it.id }`; зазор между карточками — **`ScDimens.ListItemGap`** (свой токен,
+  не общий `ItemGap`); `onClick` → экран рецепта.
+- Фильтрация: категория + поиск + `byAuthor = showAsm || !recipe.isAuthorRecipe`.
+  Пустое состояние — «Ничего не найдено».
 
 ### «Опции» (`OptionsScreen.kt`)
+
+**Порядок карточек**: Размер текста → Тёмная тема → База рецептов → Авторский режим.
+
 - `ScTopAppBar("Опции", onMenuClick)`.
-- Карточка «Размер текста» (`CardHeading` = `ScText.screenTitle`) + три `OptionButton`
-  («−15 / Норм / +15`) — `ScPressSurface` с `selected`.
+- Карточка «Размер текста» (`CardHeading` = `ScText.screenTitle`) + три `OptionButton` —
+  **глиф `sc_ic_format_size` разного размера** (18 / 24 / 30 dp — `TextScaleStep.iconSize`),
+  «увеличивающаяся буква» сама говорит «маленький / средний / большой текст»; слов «−15 /
+  Норм / +15» в UI больше нет (`label` в enum — только документация). Высота кнопки одна
+  у всех — `ScDimens.OptionButtonHeight` (44 dp, по средней ступени), вертикальные
+  `ButtonPaddingV` у неё не задаются. Выбранная — акцентная (`ScPressedContainer`).
+- Карточка-шутка **«Тёмная тема»**: просто текст — «А нет никакой тёмной темы в приложении -
+  нефиг лазить на кухне по ночам!», `ScText.main`.
 - Карточка «База рецептов»: две кнопки «Выгрузить базу» / «Загрузить базу»
   (тоже `ScPressSurface`), ниже — `Посл. сохр.: …` когда есть.
 - `databaseStatus: DatabaseStatus?` — снекбар (`ScSnackbar` на `ScCard`), ключ `id`.
+- **Карточка «Авторский режим»**: пока `authorMode = false` — `ScTextField` (пароль,
+  `KeyboardType.Password`) + кнопка «Войти»; при верном пароле (`AuthorPassword.isAuthorPassword`)
+  → `setAuthorMode(true)` + снекбар «Режим автора включён», иначе — «Неверный пароль».
+  Когда режим включён — вместо поля строка «Режим автора включён» (выйти нельзя).
+  Параметры: `authorMode: Boolean`, `onAuthorPassword: (String) -> Unit` (± `OptionsDestination`).
+
+### Авторский режим (авторские рецепты)
+
+- **Пароль автора** — константа SHA-256 в `data/AuthorPassword.kt` (сам пароль в APK не лежит,
+  только хеш); `isAuthorPassword(input)` сравнивает `sha256Hex(input)`. Ввод — в «Опциях».
+  Это **переключатель для себя, не защита от взломщика** (так в KDoc).
+- **`authorMode: Boolean`** (DataStore) живёт `App.kt` → `OptionsDestination`, `RecipeDetailDestination`,
+  `recipesRepository.add(author = authorMode)`, `update(..., authorMode)`, `delete(..., authorMode)`.
+- **Кто что правит** — одна функция `Recipe.canModify(authorMode)` (`Recipe.kt`):
+  `!isAuthorRecipe || authorMode`. Ей пользуются и экран (карандаш/корзина), и репозиторий.
+  Своё — всегда; авторское — только в авторском режиме; пользователь авторское лишь копирует.
+- **Новый рецепт в авторском режиме** получает `author = true` (→ колонка «Автор» = `asm`).
+- **Копия** (`RecipeDraft.copyOf`) — всегда пользовательская: `author = false`, `id = null`,
+  с названия снимается `(asm)`, дописывается « (копия)».
+- **Запрет `(asm)` в названии при сохранении**: `RecipeDraft.hasAuthorSuffix` →
+  `toRecipe()` = `null` («Сохранить» не даст). Ловит в любом регистре **и кириллическими
+  двойниками**: `а`→a, `с`→s (не c!), `м`→m (`normalizeAuthorSuffix`).
+- **`RecipeRepository`**: `add(recipe, author)` выдаёт `newRecipeId()`; `update`/`delete` отказывают,
+  если `!canModify(authorMode)`. `update` также требует `recipe.id == originalId` (id не меняется).
+- `lastRecipeId` теперь хранит настоящий **id** (не название); при переименовании рецепта id не теряется.
+  В `App.kt` после `add` id нового рецепта берётся из `recipesRepository.recipes.value.lastOrNull().id`.
+- Тесты: `RecipeCsvTest` (колонки id/Автор, round-trip), `RecipeMergeTest` (слияние по id,
+  одинаковое название ≠ один рецепт), `RecipeDraftTest` (суффикс в любом регистре/двойники,
+  копия снимает авторство), `RecipePermissionTest` (`canModify`), `ScBaseAssetTest`.
 
 ### «Рецепт» (`RecipeDetailScreen.kt`)
 - `ScTopAppBar(title = "Рецепт", onBackClick, note = if (state.isScaled) "пересчитан")` — в шапке **название экрана** («Рецепт», `screenTitle`), а не название рецепта.
-- **Название рецепта — отдельная `ScCard` под шапкой**, стиль `ScText.recipeTitle` (26 sp ExtraBold, tracking -1).
-- **Справа в шапке — четыре `ScTopBarAction`** (после `TopBarGap()`), слева направо:
-  **Редактировать рецепт** (`sc_ic_edit`) → `backStack.add(RecipeEditorKey(key.recipeId))` — правка
-  поверх «Рецепта», назад → «Рецепт» с новыми данными;
+- **Название рецепта — отдельная `ScCard` под шапкой**, стиль `ScText.recipeTitle` (26 sp ExtraBold, tracking -1),
+  текст — `recipe.displayTitle` (у авторского справа ` (asm)`).
+- **Справа в шапке — `ScTopBarAction`** (после `TopBarGap()`), слева направо:
+  **Редактировать рецепт** (`sc_ic_edit`, только если `recipe.canModify(authorMode)`) →
+  `backStack.add(RecipeEditorKey(key.recipeId))` — правка поверх «Рецепта», назад → «Рецепт» с новыми данными;
   **Копировать рецепт** (`sc_ic_copy`) → диалог «Копировать рецепт?» (кнопки «Копировать» / «Отмена»)
   → `backStack.add(RecipeEditorKey(copyOf = key.recipeId))` — редактор нового рецепта с «(копия)» в имени;
   **Поделиться рецептом** (`sc_ic_share`) → `onShareClick` (заглушка);
-  **Удалить рецепт** (`sc_ic_delete`) → **двойное подтверждение**: «Удалить рецепт?»
+  **Удалить рецепт** (`sc_ic_delete`, тоже только по `canModify`) → **двойное подтверждение**: «Удалить рецепт?»
   («Удалить» / «Отмена») → «Точно удалить?» («Точно удалить» / «Отмена») →
-  `RecipeRepository.delete(recipe.id)` + `backStack.removeLastOrNull()`; состояние —
+  `RecipeRepository.delete(recipe.id, authorMode)` + `backStack.removeLastOrNull()`; состояние —
   `DeleteStep { None, First, Second }`.
   Удаление пишет файл базы сразу и необратимо. Копирование — `confirmCopy` → `onCopyClick`.
+- В диалогах показывается `recipe.displayTitle`.
 - Список ингредиентов — **одна `ScCard`**, строки `IngredientRow` разделены
   пунктирным `IngredientDivider` (нарисован в `drawBehind`, штрихи
   `IngredientDividerDash`/`Gap`, отступы `Start`/`End`, без фейда).
@@ -491,21 +595,23 @@ Ripple в приложении выключен глобально (`LocalRipple
 
 | Режим | Ключ | Форма | Шапка | Сохранить |
 |---|---|---|---|---|
-| Новый | `RecipeEditorKey()` | пустая | «Новый рецепт» | `add()` |
-| Правка | `RecipeEditorKey(recipeId)` | `RecipeDraft.from(recipe)` | «Редактировать рецепт» | `update()` |
-| Копия | `RecipeEditorKey(copyOf = id)` | `RecipeDraft.copyOf(recipe)` | «Новый рецепт» | `add()` |
+| Новый | `RecipeEditorKey()` | пустая | «Новый рецепт» | `add(recipe, author = authorMode)` |
+| Правка | `RecipeEditorKey(recipeId)` | `RecipeDraft.from(recipe)` | «Редактировать рецепт» | `update(id, recipe, authorMode)` |
+| Копия | `RecipeEditorKey(copyOf = id)` | `RecipeDraft.copyOf(recipe)` | «Новый рецепт» | `add()` (копия всегда своя) |
 
 Форма: название, категория чипами, список ингредиентов, описание.
 Вход: меню «Новый рецепт» (`DrawerEntry(RecipeEditorKey(), under = RecipeBaseKey)` — стек `[База, Редактор]`,
-назад → база), «+» в шапке базы (`backStack.add(RecipeEditorKey())`), карандаш на «Рецепте»
+назад → база), **FAB «Новый рецепт» на базе** (`backStack.add(RecipeEditorKey())`), карандаш на «Рецепте»
 (`backStack.add(RecipeEditorKey(key.recipeId))`), иконка копирования на «Рецепте»
 (`backStack.add(RecipeEditorKey(copyOf = key.recipeId))`).
 
 - Состояние — `RecipeDraft` / `IngredientDraft` (`ui/model/RecipeDraft.kt`): сырые строки.
-  `toRecipe()` — строгая проверка: название, категория, описание и **каждая** строка
-  ингредиента (имя + положительная граммовка). `canSave`, `isPristine`.
-- `RecipeDraft.from(recipe)` — префилл из рецепта (для правки).
-- `RecipeDraft.copyOf(recipe)` — префилл + к имени дописано « (копия)»; сохранение → `add()`
+  `toRecipe()` — строгая проверка: название (**без `(asm)`**, см. «Авторский режим»), категория,
+  описание и **каждая** строка ингредиента (имя + положительная граммовка). `canSave`, `isPristine`.
+  В черновике также `id` (null у нового; при правке — id рецепта) и `author` (не видно в форме).
+- `RecipeDraft.from(recipe)` — префилл из рецепта (для правки), тянет `id` и `author`.
+- `RecipeDraft.copyOf(recipe)` — префилл + к имени дописано « (копия)»; `id = null`, `author = false`,
+  с названия снимается `(asm)` — копия всегда пользовательская; сохранение → `add()`
   (исходный рецепт не трогается), поэтому копия — **не** правка (`isEdits = false`).
 - В редакторе `initialRecipe` (правка) и `copyOfRecipe` (копия) — разные параметры; `isEdits = initialRecipe != null`.
   «Отмена» спрашивает подтверждение, если `edited` (`draft != initialDraft || copyOfRecipe != null`).
@@ -566,8 +672,18 @@ Ripple в приложении выключен глобально (`LocalRipple
   переопределить), жёсткий `Modifier.height` обрезал текст и сдвигал его.
 - Высота — `ScDimens.FieldHeight` (**50 dp**), внутри — `heightIn(min = height)` (многострочное
   растёт само); текст по вертикальному центру (`contentAlignment = CenterStart`).
-- Окно — [ScInputBackground] + `InputFieldRadius`; внутренние отступы `FieldInnerPaddingH` (16) /
-  `FieldInnerPaddingV` (6); тона `FieldHeight` не касаются.
+- Окно — **`Modifier.scFieldWindow()`** (в `ScElevation.kt`): `background(ScInputBackground, InputFieldRadius)` +
+  `innerShadow` + `padding(FieldInnerPaddingH/V)`. Одно определение на ВСЕ поля ввода приложения
+  (и `ScTextField`, и поле описания в редакторе со своим `BasicTextField`). Крутить токены —
+  меняются оба.
+- **Внутренняя тень — «прорезанное» окно** (`Modifier.innerShadow` из `androidx.compose.ui.draw`,
+  есть в Compose UI 1.13.1; в 1.10.4 — только `dropShadow`): поле выглядит углублением в
+  поверхности — тень идёт изнутри по верхнему левому краю белого окна. **Порядок в цепочке
+  критичен:** сначала `background`, потом `innerShadow` — рисует поверх всего уже
+  нарисованного, поэтому фон должен быть ПОД ним (иначе белое окно закрашивает тень).
+  Токены в `ScDimens`: `FieldInnerShadowRadius` (3 dp), `FieldInnerShadowOffsetX` (1 dp),
+  `FieldInnerShadowOffsetY` (2 dp), `FIELD_INNER_SHADOW_ALPHA` (0.7f, `const val` — с КАПСОМ по
+  конвенции), `color = Color.Black`. Занят `block`-перегрузка (`innerShadow(shape) { ... }`).
 - Параметры: `value`/`onValueChange`, `placeholder` (цвет `placeholderColor`, дефолт —
   токен `ScPlaceholder` = `#B4B4B4`), `placeholderStyle` (роль текста подсказки; по
   умолчанию — как `textStyle`), `textStyle`, `singleLine`, `maxLines`, `enabled`,
@@ -584,7 +700,7 @@ Ripple в приложении выключен глобально (`LocalRipple
 - Связь с `ScKeyboardOptions` — внутри компонента (автозамены/орфографии нет) —
   **на каждом поле ввода** приложения; отдельные вызовы его больше не передают.
 - Исключение — поле описания в редакторе: у него свой `BasicTextField(value: TextFieldValue)`
-  (нужен `onTextLayout` для курсора), но те же белое окно, отступы, `ScPlaceholder` и скрытие
+  (нужен `onTextLayout` для курсора), но то же окно `scFieldWindow()`, `ScPlaceholder` и скрытие
   подсказки по фокусу.
 
 ### Текст полей — без проверки орфографии, `ScKeyboardOptions` (`ScElevation.kt`)
@@ -595,8 +711,9 @@ Ripple в приложении выключен глобально (`LocalRipple
   поэтому подчёркивание отключается только в системе: Настройки → Список клавиатур → Проверка орфографии.
 
 ### «База рецептов» — «+» в шапке
-- В `ScTopAppBar` базы: `actions = { Spacer(width(TopBarActionGap)); ScTopBarAction(painterResource(R.drawable.sc_ic_add), "Новый рецепт", onAddRecipeClick) }` —
-  та же иконка без подложки и тот же зазор, что у действий в шапке «Рецепта».
+- Прежний «+» в шапке `ScTopBarAction`-ом — **убран**: новый рецепт теперь кирпичная круглая FAB
+  `AddRecipeFab` внизу списка (`ScFabContainer`, `sc_ic_add`), как «Сброс» на «Рецепте».
+  Место в шапке занял переключатель `+ ASM / − ASM` и иконка справки `sc_ic_info`.
 
 ### Роли текста по экранам (шпаргалка)
 - **Выдача (`ScListItem`)**: title — `listPositions`, `maxLines = 2`.
@@ -616,18 +733,46 @@ Ripple в приложении выключен глобально (`LocalRipple
 - **Drawer**: «Меню» — `screenTitle`, пункты — `scListItem` (`listPositions`).
 ## Тесты / сборка / CI
 
-- `./gradlew :app:assembleDebug`, `./gradlew :app:testDebugUnitTest` — **50 юнит-тестов**, зелёные:
-  `RecipeCsvTest`, `RecipeMergeTest`, `RecipeScalerTest`, `RecipeDraftTest`, `ScBaseAssetTest` (+ `ExampleUnitTest`).
-  В `RecipeDraftTest` — `RecipeDraft.from`/`toRecipe` (round-trip без потерь) и `copyOf` (суффикс « (копия)», новый id).
-  **`ScBaseAssetTest` переписан** под многорецептную базу: ассет должен разбираться, у каждого
-  рецепта непустые название/описание/ингредиенты и категория из `RecipeCategories`; плюс
-  проверка fill-down (строк с полями ровно столько, сколько рецептов разобрал кодек).
+- `./gradlew :app:assembleDebug`, `./gradlew :app:testDebugUnitTest` — **67 юнит-тестов**, зелёные:
+  `RecipeCsvTest`, `RecipeMergeTest`, `RecipeScalerTest`, `RecipeDraftTest`, `RecipePermissionTest`,
+  `ScBaseAssetTest` (+ `ExampleUnitTest`).
+  В `RecipeCsvTest` — колонки `id`/`Автор`, fill-down, round-trip, ошибки формата.
+  В `RecipeMergeTest` — слияние по `id`, «одинаковое название ≠ один рецепт».
+  В `RecipeDraftTest` — `from`/`toRecipe` (round-trip), `copyOf` (копия теряет авторство, снимает `(asm)`),
+  запрет `(asm)` в названии (любой регистр + кириллические двойники).
+  `RecipePermissionTest` — `canModify(authorMode)`.
+  **`ScBaseAssetTest`** — ассет разбирается, у рецептов непустые название/описание/ингредиенты,
+  категория из `RecipeCategories`; плюс проверка fill-down.
 - GitHub Actions: `.github/workflows/build.yml` — JDK 25, `android-actions/setup-android@v3` ставит `platforms;android-37.2`, `build-tools;36.0.0`, `platform-tools`; затем `assembleDebug` + `testDebugUnitTest`.
 - Репозиторий: `https://github.com/Dutyplumber/SK.git`, ветка `main`, **публичный**. Правило защиты ветки создано, но владелец его обходит (push напрямую работает).
 
 ## Состояние git (на момент паузы)
 
-- **Рабочее дерево чистое**, `HEAD` = `origin/main` = `cf1f8d7`.
+- **После сессии «авторский режим» (ещё не закоммичено):**
+  - **id рецепта** — новая колонка `id` (первая), 22-символьный base64url (`newRecipeId()`);
+    `Recipe.id` больше не название; слияние (`mergeRecipes`) по `Recipe::id`;
+  - **колонка `Автор`** (8-я): `asm`/пусто; `Recipe.author`, `isAuthorRecipe = author`,
+    `displayTitle` (в данных названия чистые), `canModify(authorMode)`;
+  - **ассет переделан**: 28 рецептов с `id`, чистыми названиями, `asm` в колонке;
+  - **авторский режим**: `AuthorPassword.kt` (SHA-256), `authorMode` в DataStore,
+    блок «Авторский» в «Опциях», `add/update/delete` с `authorMode`, карандаш/корзина
+    видны только по `canModify`;
+  - **база**: переключатель `+ ASM / − ASM` в шапке (`note` + `noteIcon` + `onNoteClick`),
+    иконка справки `sc_ic_info` → `ScDialog` с текстом `BASE_HELP`, FAB `AddRecipeFab`
+    вместо «+» в шапке, `ListItemGap`;
+  - **поля**: `Modifier.innerShadow` (прорезанное окно, токены `FieldInnerShadow*`);
+  - **`ScDialog`/`DialogText`/`DialogButtons`/`DialogTitle`/...** вынесены в `components/ScDialog.kt`;
+  - **бевел** `Modifier.scBevel` (выпуклая фаска) у всех `ScCard`/`ScPressSurface` по умолчанию
+    (исключения: логотип на «Старте», чекбокс);
+  - **акцент** `ScPressedPeach` = `#E7D8D2` (молочный кирпич, 20% от `ScFabContainer`);
+  - **поле ввода**: `Modifier.scFieldWindow()` (общее окно для `ScTextField` и описания);
+  - **Опции**: «Размер текста» — глиф `sc_ic_format_size` 18/24/30 dp, `OptionButtonHeight`,
+    карточка-шутка «Тёмная тема», порядок карточек: размер → тёмная → база → авторский;
+    «Авторский» → «Авторский режим»;
+  - **диалог «Не все поля заполнены»** — одна кнопка «Понятно» (`ScEditorDialog.dismiss`
+    стал необязательным), текст «…описание, ингредиенты.»;
+  - **67 юнит-тестов** зелёные (+`RecipePermissionTest`, новые в `RecipeCsvTest`/`RecipeMergeTest`/`RecipeDraftTest`).
+- Как было до этой сессии: `HEAD` = `origin/main` = `cf1f8d7`, 50 тестов, 30 рецептов в ассете.
 - **Коммит «База рецептов — сборка из таблицы, чекбокс и диалог граммовки»:**
   - ассет `sc_base.csv` — **30 рецептов, 176 ингредиентов** (был один явный «Блины»);
   - `RecipeCategories` += **«Напитки»**; «Энергочай» — в них;
@@ -673,7 +818,8 @@ Ripple в приложении выключен глобально (`LocalRipple
 
 ## История откатов (чтобы не наступить дважды)
 
-- **`dropShadow` / `innerShadow`** ("анти-элевация" поля поиска, своя тень вместо платформенной) — не понравилось, откатили. Тени — только платформенный `Modifier.shadow`.
+- **`dropShadow` / `innerShadow`** («анти-элевация» поля поиска, своя тень вместо платформенной) — не понравилось, откатили. Тени — только платформенный `Modifier.shadow`.
+  (**Позже вернули `innerShadow` — но уже как «прорезанное окно» поля: `Modifier.innerShadow` стоит ПОСЛЕ `background`. И `innerShadow` есть только в Compose UI 1.13.1+; в 1.10.4 — только `dropShadow`.**)
 - **Запреты на выбор места выгрузки** (`isCsvDocument`, `ExportTarget` с `CloudDocumentAuthorities`) — пользователь: «надо сохранять куда угодно», убрано. Сейчас пишем без проверок, тихая перезапись работает всегда.
 - **Дата в имени файла выгрузки** (`sc_base_2026-12-25_09-41.csv`) — откатили: имя снова простое `sc_base.csv`.
 - **Белый рипл** на чипах и кнопках — откатили: при удержании рипл вымывал текст в серый. Ripple выключен полностью (`ScRipple = null`).
@@ -693,10 +839,13 @@ Ripple в приложении выключен глобально (`LocalRipple
 
 - **Удаление рецепта** — через импорт нельзя (слияние не удаляет). Теперь есть иконка удаления в шапке рецепта (с подтверждением, пишет файл).
 - **Стартовый экран** с `sclogosolid.jpg` — сделан (`StartScreen.kt`), см. «Старт».
-- **Иконки** — свои `res/drawable/sc_ic_*.xml` (Material Symbols `wght700`, viewport 960, `group translateY=960`): `menu, arrow_back, add, delete, edit, share, refresh, close, check, copy`; `ScTopBarAction` принимает `Painter`. Галочка/плюсик в чекбоксе — своя Canvas-рисованная (плюсик). Новую иконку брать с `fonts.gstatic.com/s/i/short-term/release/materialsymbolsoutlined/<имя>/wght700/24px.svg`.
+- **Иконки** — свои `res/drawable/sc_ic_*.xml` (Material Symbols `wght700`, viewport 960, `group translateY=960`): `menu, arrow_back, add, delete, edit, share, refresh, close, check, copy, minus, info, format_size`; `ScTopBarAction` принимает `Painter`. Галочка/плюсик в чекбоксе — своя Canvas-рисованная (плюсик). Новую иконку брать с `fonts.gstatic.com/s/i/short-term/release/materialsymbolsoutlined/<имя>/wght700/24px.svg`. **Весов толще `wght700` в short-term раздаче нет (800/900 — 404), `FILL=1` для add/remove не меняет path.**
 - **Шрифт** — `WixMadeforFamily` (вариативный `wght` 400..800, `FontVariation.weight`), max вес — ExtraBold 800 (Black нет). Вариант «пошибче» — только смена семейства (были Manrope 800, Nunito 900, Montserrat 900; Wix самый плотный по x-height).
 - **Экран «Редактор»** — три режима: новый, правка, копия (см. «Редактор»). Карандаш и копирование на «Рецепте» подключены.
 - **Шаринг рецепта** (`onShareClick` на «Рецепте») — всё ещё заглушка.
+- **Кнопка «Получить авторскую базу»** — следующий шаг (чтобы asm-рецепты приходили сами,
+  без ручной загрузки CSV через «Опции»). См. `TODO.md`.
+- **Авторское редактируется автором (режим автора), пользователь — только копирует.** Проверка — `canModify`.
 - `LogoSize` в dp — логотип **не** масштабируется вместе с размером текста.
 - Drawer: свайпа нет (сознательно), закрытие — по Back/скрим-тап.
 - Выгрузка на Google Диск создаёт Google-документ, не CSV — поведение Drive, не наше.

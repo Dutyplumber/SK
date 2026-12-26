@@ -3,6 +3,7 @@ package com.sc.app.data
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -42,6 +43,25 @@ class SettingsRepository(private val context: Context) {
      */
     private val lastRecipeIdKey = stringPreferencesKey("last_recipe_id")
 
+    /**
+     * Показывать ли в "Базе рецептов" авторские рецепты (те, у кого в названии
+     * стоит суффикс `(asm)`). Переключатель в шапке базы: включённый — «База
+     * рецептов + ASM», выключенный — только рецепты пользователя.
+     *
+     * Значение живёт в DataStore, а не в `remember`: пользователь настраивает
+     * базу однажды и дальше пользуется ею изо дня в день, так что выбор
+     * должен переживать перезапуск.
+     */
+    private val showAsmKey = booleanPreferencesKey("show_asm")
+
+    /**
+     * Авторский режим — включён ли он (пользователь ввёл авторский пароль).
+     *
+     * В этом режиме все новые рецепты получают метку автора. Выхода из режима
+     * нет: ввёл пароль — остаёшься автором до переустановки приложения.
+     */
+    private val authorModeKey = booleanPreferencesKey("author_mode")
+
     /** Сохранённый шаг размера текста; иначе [TextScaleStep.Default]. */
     val textScale: Flow<TextScaleStep> = context.dataStore.data.map { prefs ->
         val stored = prefs[textScaleKey]
@@ -56,6 +76,21 @@ class SettingsRepository(private val context: Context) {
 
     /** Название последнего открытого рецепта или null, если ещё никакого не открывали. */
     val lastRecipeId: Flow<String?> = context.dataStore.data.map { prefs -> prefs[lastRecipeIdKey] }
+
+    /**
+     * Показывать ли авторские рецепты с суффиксом `(asm)`.
+     *
+     * По умолчанию — да: пустая база пользователя выглядела бы пустой
+     * при самом первом запуске, а так сразу видно, что в базе есть.
+     */
+    val showAsm: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[showAsmKey] ?: true
+    }
+
+    /** Включён ли авторский режим; по умолчанию — нет. */
+    val authorMode: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[authorModeKey] ?: false
+    }
 
     suspend fun setTextScale(step: TextScaleStep) {
         context.dataStore.edit { prefs ->
@@ -79,6 +114,20 @@ class SettingsRepository(private val context: Context) {
     suspend fun setLastRecipeId(recipeId: String?) {
         context.dataStore.edit { prefs ->
             if (recipeId == null) prefs.remove(lastRecipeIdKey) else prefs[lastRecipeIdKey] = recipeId
+        }
+    }
+
+    /** Включает или выключает показ авторских рецептов `(asm)` в базе. */
+    suspend fun setShowAsm(show: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[showAsmKey] = show
+        }
+    }
+
+    /** Включает авторский режим (после ввода верного пароля). Выключить нельзя. */
+    suspend fun setAuthorMode(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[authorModeKey] = enabled
         }
     }
 }

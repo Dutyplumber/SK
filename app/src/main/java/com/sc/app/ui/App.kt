@@ -21,6 +21,7 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import kotlinx.coroutines.launch
+import com.sc.app.data.AuthorPassword
 import com.sc.app.data.RecipeCsv
 import com.sc.app.data.RecipeRepository
 import com.sc.app.ui.components.ScNavigationDrawer
@@ -100,6 +101,15 @@ fun App() {
     // Рецепт, который пользователь смотрел последним. «Рецепт» на старте открывает
     // его сразу; значение лежит в DataStore, поэтому переживает перезапуск.
     val lastRecipeId by settings.lastRecipeId.collectAsState(initial = null)
+
+    // Показывать ли в «Базе рецептов» авторские рецепты с суффиксом `(asm)`.
+    // Переключатель в шапке базы; по умолчанию включён, значение хранится
+    // в DataStore и переживает перезапуск.
+    val showAsm by settings.showAsm.collectAsState(initial = true)
+
+    // Авторский режим (введён авторский пароль). В нём новые рецепты
+    // получают метку автора. Выхода из режима нет: до переустановки приложения.
+    val authorMode by settings.authorMode.collectAsState(initial = false)
     // Запомненного рецепта может уже не быть (удалён здесь или снесён загрузкой):
     // тогда открывать нечего, и «Рецепт» говорит именно об этом.
     val lastRecipe = lastRecipeId?.let { id -> recipes.firstOrNull { it.id == id } }
@@ -274,14 +284,20 @@ fun App() {
                                     scope.launch { settings.setLastRecipeId(recipe.id) }
                                     backStack.add(RecipeDetailKey(recipe.id))
                                 },
-                            ) {
-                                // «Плюс» в шапке базы — новый рецепт: экран
-                                // кладётся поверх базы, назад возвращает к ней.
-                                backStack.add(RecipeEditorKey())
-                            }
+                                showAsm = showAsm,
+                                onShowAsmChange = { show ->
+                                    scope.launch { settings.setShowAsm(show) }
+                                },
+                                onAddRecipeClick = {
+                                    // «Новый рецепт» — плавающая кнопка внизу
+                                    // базы: экран кладётся поверх базы,
+                                    // назад возвращает к ней.
+                                    backStack.add(RecipeEditorKey())
+                                },
+                            )
                         }
                         entry<RecipeEditorKey> { key ->
-                            // Режим правки: id в ключе — название рецепта.
+                            // Режим правки: id в ключе — id рецепта (не название).
                             // Если рецепт успели удалить с базы, форма открывается
                             // как новый рецепт (пустая), а не падает.
                             val editing = key.recipeId?.let { id ->
@@ -305,37 +321,49 @@ fun App() {
                                 onBackClick = { backStack.removeLastOrNull() },
                                 onSave = { recipe ->
                                     scope.launch {
-                                        // Новый рецепт пишется в базу сразу; правка
-                                        // обновляет тот же рецепт на месте. Название
-                                        // не изменилось — имя (id) остаётся прежним.
+                                        // Новый рецепт пишется в базу сразу и получает
+                                        // свежий id; правка обновляет тот же рецепт на
+                                        // месте — его id не меняется.
                                         val saved = if (editing != null) {
-                                            recipesRepository.update(editing.id, recipe)
+                                            recipesRepository.update(
+                                                originalId = editing.id,
+                                                recipe = recipe,
+                                                authorMode = authorMode,
+                                            )
                                         } else {
-                                            recipesRepository.add(recipe)
+                                            // В авторском режиме новый рецепт
+                                            // автоматически получает метку автора.
+                                            recipesRepository.add(recipe, author = authorMode)
                                         }
                                         if (saved) {
-                                            // «Последний открытый» должен указывать на
-                                            // сохранённый рецепт — иначе «Старт» не сможет
-                                            // открыть его кнопкой (а при переименовании
-                                            // старый id пропал бы совсем).
-                                            settings.setLastRecipeId(recipe.id)
-                                            // После сохранения — на экран этого же
-                                            // рецепта: форма закрывается, а на её месте
-                                            // открывается готовый рецепт.
-                                            // Редактор шёл либо поверх «Рецепта» (правка
-                                            // и копия), либо поверх «Базы» (новый
-                                            // рецепт). Правка: снимаем и старый «Рецепт»
-                                            // (id мог измениться). Копия — тоже снимаем
-                                            // исходный рецепт: назад должно вести в базу,
-                                            // а не на чужой рецепт. Итог — [.., База, Рецепт].
-                                            backStack.removeLastOrNull()
-                                            if ((editing != null) || (copying != null)) {
+                                            // id только что сохранённого рецепта: у нового
+                                            // его выдал репозиторий, у правленого — старый.
+                                            val savedId = editing?.id
+                                                ?: recipesRepository.recipes.value
+                                                    .lastOrNull()
+                                                    ?.takeIf { it.title == recipe.title }
+                                                    ?.id
+                                            savedId?.let { id ->
+                                                // «Последний открытый» должен указывать
+                                                // на сохранённый рецепт — иначе «Старт»
+                                                // не сможет открыть его кнопкой.
+                                                settings.setLastRecipeId(id)
+                                                // После сохранения — на экран этого
+                                                // же рецепта: форма закрывается, а на
+                                                // её месте открывается готовый рецепт.
+                                                // Редактор шёл либо поверх «Рецепта»
+                                                // (правка и копия), либо поверх
+                                                // «Базы» (новый рецепт). Правка и
+                                                // копия снимают и старый «Рецепт». Итог
+                                                // — [.., База, Рецепт].
                                                 backStack.removeLastOrNull()
+                                                if ((editing != null) || (copying != null)) {
+                                                    backStack.removeLastOrNull()
+                                                }
+                                                backStack.add(RecipeDetailKey(id))
                                             }
-                                            backStack.add(RecipeDetailKey(recipe.id))
                                         } else {
-                                            // Отказ — только одно: такое название уже
-                                            // есть у другого рецепта.
+                                            // Отказ — название занято другим рецептом.
                                             nameTaken = true
                                         }
                                     }
@@ -345,6 +373,7 @@ fun App() {
                         entry<RecipeDetailKey> { key ->
                             RecipeDetailDestination(
                                 recipe = recipes.firstOrNull { it.id == key.recipeId },
+                                authorMode = authorMode,
                                 onBackClick = { backStack.removeLastOrNull() },
                                 // Карандаш в шапке — редактор этого же
                                 // рецепта, положенный поверх него: назад
@@ -364,7 +393,10 @@ fun App() {
                                 // показывает «Рецепт не выбран», а не мёртвый id.
                                 onDeleteRecipe = {
                                     scope.launch {
-                                        recipesRepository.delete(key.recipeId)
+                                        recipesRepository.delete(
+                                            recipeId = key.recipeId,
+                                            authorMode = authorMode,
+                                        )
                                         if (lastRecipeId == key.recipeId) {
                                             settings.setLastRecipeId(null)
                                         }
@@ -390,6 +422,17 @@ fun App() {
                                     importLauncher.launch(arrayOf(CSV_MIME, "*/*"))
                                 },
                                 onMenuClick = openDrawer,
+                                authorMode = authorMode,
+                                onAuthorPassword = { password ->
+                                    if (AuthorPassword.isAuthorPassword(password)) {
+                                        // Верный пароль — включаем авторский режим
+                                        // навсегда (до переустановки приложения).
+                                        scope.launch { settings.setAuthorMode(enabled = true) }
+                                        report("Режим автора включён")
+                                    } else {
+                                        report("Неверный пароль")
+                                    }
+                                },
                             )
                         }
                     },

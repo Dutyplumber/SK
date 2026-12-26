@@ -1,11 +1,8 @@
 package com.sc.app.ui.components
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -24,9 +21,9 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Dp
 import com.sc.app.ui.theme.ScDimens
-import com.sc.app.ui.theme.ScInputBackground
 import com.sc.app.ui.theme.ScKeyboardOptions
 import com.sc.app.ui.theme.ScPlaceholder
+import com.sc.app.ui.theme.scFieldWindow
 
 /**
  * Поле ввода приложения — своё, на `BasicTextField` + `decorationBox`,
@@ -35,8 +32,14 @@ import com.sc.app.ui.theme.ScPlaceholder
  * Зачем: у `OutlinedTextField` высота 56 dp зашита внутри (её `minHeight` не
  * переопределить) — жёсткий `Modifier.height` обрезал текст и сдвигал его.
  * Здесь высоту, паддинги и центрирование текста считаем сами: одно белое
- * окно [ScInputBackground] со скруглением [ScDimens.InputFieldRadius], текст —
- * по вертикальному центру окна.
+ * окно со скруглением [ScDimens.InputFieldRadius], текст — по вертикальному
+ * центру окна.
+ *
+ * Окно «прорезано» в поверхности: по его верхнему левому краю лежит
+ * внутренняя тень — см. [scFieldWindow]. Поле читается как углубление
+ * в карточке, а не как нарисованный сверху прямоугольник. Тень уходит внутрь
+ * и потому не спорит с общей системой внешних теней приложения
+ * (`ScElevationRaised`).
  *
  * Высота — [ScDimens.FieldHeight]; если [singleLine] = false, окно может
  * вырасти, вмещая перенос строки (до [maxLines]).
@@ -102,14 +105,9 @@ fun ScTextField(
                     .fillMaxWidth()
                     // Минимум — общая высота поля; многострочное само вырастет.
                     .heightIn(min = height)
-                    .background(
-                        color = ScInputBackground,
-                        shape = RoundedCornerShape(ScDimens.InputFieldRadius),
-                    )
-                    .padding(
-                        horizontal = ScDimens.FieldInnerPaddingH,
-                        vertical = ScDimens.FieldInnerPaddingV,
-                    ),
+                    // Белое окно с внутренней тенью — общий вид всех полей
+                    // ввода приложения (см. [scFieldWindow]).
+                    .scFieldWindow(),
                 contentAlignment = Alignment.CenterStart,
             ) {
                 innerTextField()

@@ -40,12 +40,16 @@ fun RecipeBaseDestination(
     onRecipeClick: (Recipe) -> Unit,
     modifier: Modifier = Modifier,
     onAddRecipeClick: () -> Unit = {},
+    showAsm: Boolean = true,
+    onShowAsmChange: (Boolean) -> Unit = {},
 ) = RecipeBaseScreen(
     modifier = modifier,
     recipes = recipes,
     onMenuClick = onMenuClick,
     onRecipeClick = onRecipeClick,
     onAddRecipeClick = onAddRecipeClick,
+    showAsm = showAsm,
+    onShowAsmChange = onShowAsmChange,
 )
 
 /**
@@ -66,6 +70,7 @@ fun RecipeDetailDestination(
     onEditClick: () -> Unit = {},
     onCopyClick: () -> Unit = {},
     onShareClick: () -> Unit = {},
+    authorMode: Boolean = false,
 ) = if (recipe == null) {
     RecipeNotFoundScreen(modifier = modifier, onBackClick = onBackClick)
 } else {
@@ -77,6 +82,7 @@ fun RecipeDetailDestination(
         onEditClick = onEditClick,
         onCopyClick = onCopyClick,
         onShareClick = onShareClick,
+        authorMode = authorMode,
     )
 }
 
@@ -90,6 +96,8 @@ fun OptionsDestination(
     onImportDatabase: () -> Unit,
     onMenuClick: () -> Unit,
     modifier: Modifier = Modifier,
+    authorMode: Boolean = false,
+    onAuthorPassword: (String) -> Unit = {},
 ) = OptionsScreen(
     modifier = modifier,
     textScale = textScale,
@@ -99,6 +107,8 @@ fun OptionsDestination(
     onExportDatabase = onExportDatabase,
     onImportDatabase = onImportDatabase,
     onMenuClick = onMenuClick,
+    authorMode = authorMode,
+    onAuthorPassword = onAuthorPassword,
 )
 
 /**

@@ -2,6 +2,8 @@ package com.sc.app.data
 
 import android.content.Context
 import com.sc.app.ui.model.Recipe
+import com.sc.app.ui.model.canModify
+import com.sc.app.ui.model.newRecipeId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -69,34 +71,47 @@ class RecipeRepository(private val context: Context) {
     }
 
     /**
-     * Удаляет рецепт с [recipeId] (его названием) из базы и переписывает файл,
-     * так что удаление переживает выгрузку, загрузку и перезапуск.
+     * Удаляет рецепт с [recipeId] из базы и переписывает файл, так что удаление
+     * переживает выгрузку, загрузку и перезапуск.
+     *
+     * Авторский рецепт удаляет только сам автор — в авторском режиме (введён
+     * авторский пароль, [authorMode] = true). Пользователь его не трогает: он
+     * может просто спрятать его из выдачи (снять «+ ASM» в шапке базы).
      *
      * Возвращает true, только если рецепт и правда был удалён: id, которого в
      * базе уже нет, — ничто, и файл остаётся нетронутым.
      */
-    suspend fun delete(recipeId: String): Boolean = withContext(Dispatchers.IO) {
-        val current = _recipes.value
-        val remaining = current.filterNot { it.id == recipeId }
-        if (remaining.size == current.size) return@withContext false
-        folder.mkdirs()
-        file.writeText(RecipeCsv.encode(remaining))
-        _recipes.value = remaining
-        true
-    }
+    suspend fun delete(recipeId: String, authorMode: Boolean = false): Boolean =
+        withContext(Dispatchers.IO) {
+            val current = _recipes.value
+            val target = current.firstOrNull { it.id == recipeId } ?: return@withContext false
+            if (!target.canModify(authorMode)) return@withContext false
+            val remaining = current.filterNot { it.id == recipeId }
+            folder.mkdirs()
+            file.writeText(RecipeCsv.encode(remaining))
+            _recipes.value = remaining
+            true
+        }
 
     /**
      * Добавляет новый рецепт в базу и сразу переписывает файл — чтобы он пережил
      * выгрузку, загрузку и перезапуск.
      *
-     * Рецепт, чей id (его название) уже занят, не добавляется: база ключуется по
-     * названию, так что сохранение молча затёрло бы другой рецепт. Вместо этого
-     * вызыватель получает `false` и может сказать пользователю.
+     * Рецепту выдаётся свежий [newRecipeId]: id неповторяющийся, поэтому два
+     * рецепта с одинаковым названием (например «Блины» свои и авторские)
+     * мирно живут рядом и не перезаписывают друг друга.
+     *
+     * Рецепт, чей id уже занят, не добавляется — вызыватель получает `false` и
+     * говорит об этом пользователю. Название с пометкой «(asm)» сюда уже не
+     * доходит: форму отсекает `RecipeDraft.toRecipe()`.
      */
-    suspend fun add(recipe: Recipe): Boolean = withContext(Dispatchers.IO) {
+    suspend fun add(recipe: Recipe, author: Boolean = false): Boolean = withContext(Dispatchers.IO) {
         val current = _recipes.value
-        if (current.any { it.id == recipe.id }) return@withContext false
-        val updated = current + recipe
+        // Авторство ставится по режиму приложения (авторский пароль), а не по
+        // форме: в форме такого поля нет и быть не должно.
+        val fresh = recipe.copy(id = newRecipeId(), author = author)
+        if (current.any { it.id == fresh.id }) return@withContext false
+        val updated = current + fresh
         folder.mkdirs()
         file.writeText(RecipeCsv.encode(updated))
         _recipes.value = updated
@@ -104,25 +119,32 @@ class RecipeRepository(private val context: Context) {
     }
 
     /**
-     * Заменяет рецепт [originalId] (его нынешнее название) на [recipe] и
-     * переписывает файл сразу, так что правка переживает выгрузку, загрузку
-     * и перезапуск.
+     * Заменяет рецепт [originalId] на [recipe] и переписывает файл сразу,
+     * так что правка переживает выгрузку, загрузку и перезапуск.
      *
-     * Имя может поменяться: id рецепта — это его название, поэтому правка
-     * заголовка меняет и id. Если новое название уже занято **другим**
-     * рецептом, запись не делается — иначе одно название затёрло бы чужой
-     * рецепт (база ключуется по названию). Возвращается false, и экран
-     * говорит об этом пользователю.
+     * id рецепта не меняется никогда: [recipe] приходит из формы с тем же id
+     * (переименование больше не ломает ключ), а если id всё же не совпал —
+     * запись не делается, и вызыватель получает `false`.
+     *
+     * Авторский рецепт правит только сам автор — в авторском режиме
+     * ([authorMode] = true, введён пароль); пользователь его только копирует
+     * (копия становится его собственным рецептом).
      *
      * Порядок рецептов в базе сохраняется: обновлённый стоит на месте старого,
      * а не уезжает в конец.
      */
-    suspend fun update(originalId: String, recipe: Recipe): Boolean = withContext(Dispatchers.IO) {
+    suspend fun update(
+        originalId: String,
+        recipe: Recipe,
+        authorMode: Boolean = false,
+    ): Boolean = withContext(Dispatchers.IO) {
         val current = _recipes.value
         val index = current.indexOfFirst { it.id == originalId }
         if (index < 0) return@withContext false
-        val nameTaken = (recipe.id != originalId) && current.any { it.id == recipe.id }
-        if (nameTaken) return@withContext false
+        // Авторский рецепт — не наш, править нечего (в авторском режиме — можно).
+        if (!current[index].canModify(authorMode)) return@withContext false
+        // id при правке не меняется: переименование — это не новый рецепт.
+        if (recipe.id != originalId) return@withContext false
         val updated = current.toMutableList().also { it[index] = recipe }
         folder.mkdirs()
         file.writeText(RecipeCsv.encode(updated))

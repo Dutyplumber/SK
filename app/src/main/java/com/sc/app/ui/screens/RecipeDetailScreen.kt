@@ -4,7 +4,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -24,7 +23,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,13 +41,16 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.window.Dialog
+import com.sc.app.ui.components.DialogBody
+import com.sc.app.ui.components.DialogButtons
+import com.sc.app.ui.components.DialogText
+import com.sc.app.ui.components.DialogTitle
+import com.sc.app.ui.components.ScDialog
 import com.sc.app.ui.components.ScTextField
 import com.sc.app.ui.components.ScTopAppBar
 import com.sc.app.ui.components.ScTopBarAction
@@ -57,6 +58,8 @@ import com.sc.app.ui.model.Ingredient
 import com.sc.app.ui.model.Recipe
 import com.sc.app.ui.model.RecipeState
 import com.sc.app.ui.model.amountLabel
+import com.sc.app.ui.model.canModify
+import com.sc.app.ui.model.displayTitle
 import com.sc.app.ui.model.filterAmountInput
 import com.sc.app.ui.model.formatAmount
 import com.sc.app.ui.model.scaleFactorFor
@@ -100,7 +103,11 @@ fun RecipeDetailScreen(
     onEditClick: () -> Unit = {},
     onCopyClick: () -> Unit = {},
     onShareClick: () -> Unit = {},
+    authorMode: Boolean = false,
 ) {
+    // Авторский рецепт правит только сам автор, то есть в авторском режиме
+    // (введён авторский пароль). Пользователь его только копирует себе.
+    val canModify = recipe.canModify(authorMode)
     // Все правки локальны для экрана: база здесь только на чтение.
     var state by remember(recipe.id) { mutableStateOf(RecipeState()) }
     var editingIndex by remember(recipe.id) { mutableStateOf<Int?>(null) }
@@ -125,12 +132,17 @@ fun RecipeDetailScreen(
                     // редактировать, копировать, шарить, удалить — от самого
                     // безопасного к самому разрушительному (удаление у края).
                     TopBarGap()
-                    ScTopBarAction(
-                        painter = painterResource(R.drawable.sc_ic_edit),
-                        contentDescription = "Редактировать рецепт",
-                        onClick = onEditClick,
-                    )
-                    TopBarGap()
+                    // Карандаш — у своих рецептов и у авторских в авторском
+                    // режиме: автор правит свои рецепты, пользователь — только
+                    // копирует их себе.
+                    if (canModify) {
+                        ScTopBarAction(
+                            painter = painterResource(R.drawable.sc_ic_edit),
+                            contentDescription = "Редактировать рецепт",
+                            onClick = onEditClick,
+                        )
+                        TopBarGap()
+                    }
                     // Копия рецепта: форма нового рецепта, заполненная этим,
                     // с «(копия)» в имени. Спрашиваем подтверждение: копия
                     // создаёт ещё один рецепт в базе.
@@ -146,11 +158,16 @@ fun RecipeDetailScreen(
                         onClick = onShareClick,
                     )
                     TopBarGap()
-                    ScTopBarAction(
-                        painter = painterResource(R.drawable.sc_ic_delete),
-                        contentDescription = "Удалить рецепт",
-                        onClick = { deleteStep = DeleteStep.First },
-                    )
+                    // Корзина — тоже у своих и у авторских в авторском
+                    // режиме: пользователь авторский рецепт не удаляет,
+                    // а прячет из выдачи переключателем «− ASM».
+                    if (canModify) {
+                        ScTopBarAction(
+                            painter = painterResource(R.drawable.sc_ic_delete),
+                            contentDescription = "Удалить рецепт",
+                            onClick = { deleteStep = DeleteStep.First },
+                        )
+                    }
                 },
             )
         },
@@ -177,7 +194,9 @@ fun RecipeDetailScreen(
             // название экрана, а имя рецепта читается здесь, своим шрифтом.
             ScCard(modifier = Modifier.fillMaxWidth()) {
                 Text(
-                    text = recipe.title,
+                    // Авторский рецепт помечен при показе (AuthorSuffix):
+                    // в данных название остаётся чистым.
+                    text = recipe.displayTitle,
                     // Своя роль «Название рецепта»: 25 sp ExtraBold.
                     style = ScText.recipeTitle,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -301,7 +320,7 @@ fun RecipeDetailScreen(
         DeleteStep.First -> ScDialog(onDismissRequest = { deleteStep = DeleteStep.None }) {
             DialogText("Удалить рецепт?", style = DialogTitle)
             DialogText(
-                "«${recipe.title}» будет убрана из базы без возможности вернуть.",
+                "«${recipe.displayTitle}» будет убрана из базы без возможности вернуть.",
                 style = DialogBody,
             )
             DialogButtons(
@@ -313,7 +332,7 @@ fun RecipeDetailScreen(
         DeleteStep.Second -> ScDialog(onDismissRequest = { deleteStep = DeleteStep.None }) {
             DialogText("Точно удалить?", style = DialogTitle)
             DialogText(
-                "Рецепт «${recipe.title}» пропадёт из базы окончательно.",
+                "Рецепт «${recipe.displayTitle}» пропадёт из базы окончательно.",
                 style = DialogBody,
             )
             DialogButtons(
@@ -332,7 +351,7 @@ fun RecipeDetailScreen(
         ScDialog(onDismissRequest = { confirmCopy = false }) {
             DialogText("Копировать рецепт?", style = DialogTitle)
             DialogText(
-                "Будет создана копия «${recipe.title}» — она откроется в редакторе новым рецептом.",
+                "Будет создана копия «${recipe.displayTitle}» — она откроется в редакторе новым рецептом.",
                 style = DialogBody,
             )
             DialogButtons(
@@ -360,122 +379,6 @@ private enum class DeleteStep { None, First, Second }
 @Composable
 private fun TopBarGap() {
     Spacer(Modifier.width(ScDimens.TopBarActionGap))
-}
-
-/** Заголовок диалога: размер и насыщенность заголовка экрана. */
-private val DialogTitle: TextStyle
-    @Composable @ReadOnlyComposable get() = ScText.screenTitle
-
-/** Сообщение в диалоге-предупреждении — роль «Основной». */
-private val DialogBody: TextStyle
-    @Composable @ReadOnlyComposable get() = ScText.main
-
-/** Кнопки диалога: своя роль «Кнопки» — параметры как у «Позиций». */
-private val DialogAction: TextStyle
-    @Composable @ReadOnlyComposable get() = ScText.buttons
-
-/**
- * Кнопки диалога — самый тёмный текст на поверхности: M3-шный `primary` по
- * умолчанию — средний серый, который рядом с почти чёрным телом читается как подсказка.
- */
-private val DialogActionColor: Color
-    @Composable @ReadOnlyComposable get() = MaterialTheme.colorScheme.onSurface
-
-/**
- * Диалог на собственном языке приложения: не M3-шный `AlertDialog`, а приподнятая
- * [ScCard], плавающая над затемнением, с тем же радиусом и тенью, что у
- * любой другой карточки.
- *
- * У диалога M3 своя форма (28 dp), своя тональная поверхность и свои кнопки -
- * вторая дизайн-система внутри приложения. Этот — карточка, поэтому выглядит
- * как остальной экран, а тап снаружи или «Отмена» его закрывает.
- */
-@Composable
-private fun ScDialog(
-    onDismissRequest: () -> Unit,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    Dialog(onDismissRequest = onDismissRequest) {
-        ScCard(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = ScDimens.ScreenPadding),
-        ) {
-            Column(
-                modifier = Modifier.padding(
-                    horizontal = ScDimens.CardPaddingH,
-                    vertical = ScDimens.CardPaddingV,
-                ),
-                verticalArrangement = Arrangement.spacedBy(ScDimens.ItemGap),
-            ) {
-                content()
-            }
-        }
-    }
-}
-
-/** Одна строка тела диалога — стили выбирает вызывающая сторона. */
-@Composable
-private fun DialogText(
-    text: String,
-    style: TextStyle,
-    color: Color = MaterialTheme.colorScheme.onSurface,
-) {
-    Text(text = text, style = style, color = color)
-}
-
-/**
- * Две кнопки внизу диалога, поставленные одна над другой.
- *
- * Они используют то же поведение нажатия, что и всё приложение, — приподнятая
- * поверхность, которая проседает и белеет при нажатии — и занимают всю ширину
- * диалога, чтобы обе были одинаково легко нажимаемыми при любой длине подписи.
- *
- * [confirmEnabled] = false оставляет поверхность подтверждения в покое и
- * проглатывает нажатие, как ведёт себя выключенная кнопка.
- */
-@Composable
-private fun DialogButtons(
-    confirm: Pair<String, () -> Unit>,
-    dismiss: Pair<String, () -> Unit>,
-    confirmEnabled: Boolean = true,
-) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(ScDimens.DialogButtonGap),
-    ) {
-        // Подтверждение первым: это то действие, ради которого диалог и открыт, —
-        // как в диалогах таблиц основная кнопка ставится сверху.
-        ScPressSurface(
-            onClick = confirm.second,
-            enabled = confirmEnabled,
-            modifier = Modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(
-                horizontal = ScDimens.DialogButtonPaddingH,
-                vertical = ScDimens.DialogButtonPaddingV,
-            ),
-        ) {
-            Text(
-                confirm.first,
-                style = DialogAction,
-                color = if (confirmEnabled) {
-                    DialogActionColor
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-            )
-        }
-        ScPressSurface(
-            onClick = dismiss.second,
-            modifier = Modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(
-                horizontal = ScDimens.DialogButtonPaddingH,
-                vertical = ScDimens.DialogButtonPaddingV,
-            ),
-        ) {
-            Text(dismiss.first, style = DialogAction, color = DialogActionColor)
-        }
-    }
 }
 
 /**
@@ -669,6 +572,8 @@ private fun CheckBoxButton(checked: Boolean, onClick: () -> Unit) {
         // Тень у чекбокса своя — не как у чипов и кнопок (см. CheckBoxElevation*).
         elevationRaised = ScDimens.CheckBoxElevationRaised,
         elevationPressed = ScDimens.CheckBoxElevationPressed,
+        // Фаска на квадрате 16 dp сожрала бы весь квадрат — чекбоксу она не нужна.
+        bevel = false,
     ) {
         if (checked) {
             val color = MaterialTheme.colorScheme.onSurface

@@ -1,7 +1,6 @@
 package com.sc.app.ui.screens
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -69,13 +68,13 @@ import com.sc.app.ui.model.filterAmountInput
 import com.sc.app.ui.theme.ScCard
 import com.sc.app.ui.theme.ScDimens
 import com.sc.app.ui.theme.ScFabContainer
-import com.sc.app.ui.theme.ScInputBackground
 import com.sc.app.ui.theme.ScKeyboardOptions
 import com.sc.app.ui.theme.ScPlaceholder
 import com.sc.app.ui.theme.ScPressLabel
 import com.sc.app.ui.theme.ScPressSurface
 import com.sc.app.ui.theme.ScText
 import com.sc.app.ui.theme.ScTheme
+import com.sc.app.ui.theme.scFieldWindow
 
 /**
  * «Редактор» — создание нового рецепта и правка существующего.
@@ -380,14 +379,9 @@ fun RecipeEditorScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(
-                                    color = ScInputBackground,
-                                    shape = RoundedCornerShape(ScDimens.InputFieldRadius),
-                                )
-                                .padding(
-                                    horizontal = ScDimens.FieldInnerPaddingH,
-                                    vertical = ScDimens.FieldInnerPaddingV,
-                                ),
+                                // Окно с внутренней тенью — общий вид всех полей
+                                // ввода (см. [scFieldWindow]).
+                                .scFieldWindow(),
                         ) {
                             // Подсказка видна только пока поле пустое и не в
                             // фокусе — как у остальных полей (ScTextField).
@@ -428,13 +422,14 @@ fun RecipeEditorScreen(
     }
 
     // Неполная форма: простое предупреждение вместо подтверждения сохранения.
+    // Кнопка одна — «Понятно»: сообщение только информирует, второго действия
+    // у него нет.
     if (incomplete) {
         ScEditorDialog(
             title = "Не все поля заполнены",
-            body = "Заполните название, категорию, описание и все ингредиенты.",
+            body = "Заполните название, категорию, описание, ингредиенты.",
             onDismissRequest = { incomplete = false },
             confirm = "Понятно" to { incomplete = false },
-            dismiss = "Закрыть" to { incomplete = false },
         )
     }
 
@@ -727,6 +722,10 @@ private fun AddIngredientFab(onClick: () -> Unit) {
  * Диалог редактора: тот же вид, что у диалогов «Рецепта» — карточка поверх
  * затемнения, кнопки друг под другом. Локальная копия (а не ссылка на
  * приватные из RecipeDetailScreen), чтобы экран оставался самодостаточным.
+ *
+ * [dismiss] необязателен: у сообщения об ошибке (недозаполненная форма) кнопка
+ * одна — «Понятно»; там, где нужно два действия (Подтвердить/Отмена), передают
+ * пару.
  */
 @Composable
 private fun ScEditorDialog(
@@ -734,7 +733,7 @@ private fun ScEditorDialog(
     body: String,
     onDismissRequest: () -> Unit,
     confirm: Pair<String, () -> Unit>,
-    dismiss: Pair<String, () -> Unit>,
+    dismiss: Pair<String, () -> Unit>? = null,
 ) {
     androidx.compose.ui.window.Dialog(onDismissRequest = onDismissRequest) {
         ScCard(
@@ -764,7 +763,7 @@ private fun ScEditorDialog(
                     verticalArrangement = Arrangement.spacedBy(ScDimens.DialogButtonGap),
                 ) {
                     DialogButton(confirm, Modifier.fillMaxWidth())
-                    DialogButton(dismiss, Modifier.fillMaxWidth())
+                    dismiss?.let { DialogButton(it, Modifier.fillMaxWidth()) }
                 }
             }
         }

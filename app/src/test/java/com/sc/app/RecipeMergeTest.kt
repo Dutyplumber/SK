@@ -14,7 +14,7 @@ import org.junit.Test
 class RecipeMergeTest {
 
     private val blini = Recipe(
-        id = "Блины",
+        id = "user-blini",
         title = "Блины",
         category = "Завтраки",
         ingredients = listOf(Ingredient("Молоко", 500.0, "мл")),
@@ -22,7 +22,7 @@ class RecipeMergeTest {
     )
 
     private val borsh = Recipe(
-        id = "Борщ",
+        id = "user-borsh",
         title = "Борщ",
         category = "Первое",
         ingredients = listOf(Ingredient("Свёкла", 2.0, "шт")),
@@ -105,5 +105,29 @@ class RecipeMergeTest {
         assertEquals(0, result.added)
         assertEquals(0, result.changed)
         assertEquals(0, result.unchanged)
+    }
+
+    @Test
+    fun the_same_title_with_a_different_id_is_a_different_recipe() {
+        // В пользовательской базе свои «Блины», а из файла пришли авторские
+        // «Блины» с другим id. Это два рецепта: ничто не должно затереться,
+        // и оба должны остаться в базе.
+        val authorBlini = blini.copy(id = "author-blini", author = true)
+
+        val result = mergeRecipes(current = listOf(blini), incoming = listOf(authorBlini))
+
+        assertEquals(1, result.added)
+        assertEquals(0, result.changed)
+        assertEquals(listOf("user-blini", "author-blini"), result.recipes.map { it.id })
+        assertEquals(listOf("Блины", "Блины"), result.recipes.map { it.title })
+    }
+
+    @Test
+    fun the_author_mark_survives_the_merge() {
+        val authorBorsh = borsh.copy(author = true)
+
+        val result = mergeRecipes(current = emptyList(), incoming = listOf(authorBorsh))
+
+        assertTrue(result.recipes.single().author)
     }
 }

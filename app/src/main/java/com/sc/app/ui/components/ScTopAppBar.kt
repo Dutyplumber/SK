@@ -5,7 +5,9 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -13,7 +15,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -28,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import com.sc.app.ui.theme.ScDimens
 import com.sc.app.ui.theme.ScElevationRaised
 import com.sc.app.ui.theme.ScText
+import com.sc.app.ui.theme.scPressArea
 
 /**
  * Общая шапка всех экранов: приподнятая, скруглённая снизу, с иконкой
@@ -36,23 +38,34 @@ import com.sc.app.ui.theme.ScText
  * [onBackClick] превращает левую кнопку в стрелку «назад» вместо гамбургера:
  * экран, положенный поверх другого (рецепт), идёт назад, а не в меню.
  *
- * [note] — лишнее слово в скобках сразу после заголовка — экран рецепта ставит
- * туда «(пересчитан)». Приписка сидит на базовой линии заголовка, поэтому
- * читается как продолжение той же строки; сам заголовок остаётся размера
- * [ScText.screenTitle], что бы ни было в приписке.
+ * [note] — слово сразу после заголовка, на той же базовой линии: экран рецепта
+ * ставит так «(пересчитан)», «База рецептов» — «ASM». Приписка набрана тем же
+ * стилем, что и заголовок ([ScText.screenTitle]), чтобы читаться продолжением
+ * одного слова, а не мелкой сноской.
+ *
+ * [noteIcon] — глиф, который встаёт между заголовком и [note]: у переключателя
+ * авторских рецептов это плюс или минус — «База рецептов + ASM» или «− ASM».
+ * Знак того же роста, что и буквы, потому что это часть надписи, а не иконка
+ * действия. По вертикали знак центрируется в строке: базовой линии у глифа
+ * нет, и по ней он уехал бы вверх.
+ *
+ * [onNoteClick] делает приписку кнопкой. На «Базе рецептов» так устроен
+ * переключатель авторских рецептов. Нажатие отдаётся без рипла, одной
+ * просадкой текста ([scPressArea]) — как граммовка ингредиента.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ScTopAppBar(
     title: String,
     onMenuClick: (() -> Unit)? = null,
     onBackClick: (() -> Unit)? = null,
     note: String? = null,
+    noteIcon: Painter? = null,
+    onNoteClick: (() -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     TopAppBar(
         title = {
-            // Выравнивание по базовой линии: мелкая приписка висит на той же
+            // Выравнивание по базовой линии: приписка висит на той же
             // строке, что и заголовок, а не уезжает к его нижнему краю.
             Row {
                 Text(
@@ -69,15 +82,41 @@ fun ScTopAppBar(
                         .alignByBaseline(),
                 )
                 if (note != null) {
-                    Text(
-                        text = " ($note)",
-                        // Роль ингредиента: приписка — это подпись рядом
-                        // с названием, а не мелкий шрифт.
-                        style = ScText.listPositions,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        modifier = Modifier.alignByBaseline(),
-                    )
+                    // Приписка — всё вместе (глиф и слово) одна кнопка:
+                    // тап по любой её части переклчатель.
+                    Row(
+                        modifier = Modifier
+                            .alignByBaseline()
+                            .scPressAreaIf(onNoteClick),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (noteIcon != null) {
+                            Icon(
+                                painter = noteIcon,
+                                contentDescription = null,
+                                // Тон тот же, что у слова: знак — часть
+                                // надписи, а не отдельная иконка.
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                // Рост глифа равен высоте слова; по вертикали
+                                // знак центрируется в строке (у глифа нет
+                                // собственной базовой линии, и по ней он
+                                // уехал бы вверх).
+                                modifier = Modifier.size(ScDimens.TopBarNoteIconSize),
+                            )
+                            Spacer(Modifier.width(ScDimens.TopBarNoteIconGap))
+                        }
+                        Text(
+                            text = note,
+                            // Та же роль, что у заголовка: приписка читается
+                            // его продолжением, а не сноской.
+                            style = ScText.screenTitle,
+                            // Чёрный, как и сам заголовок: «+ ASM» — часть
+                            // названия экрана, а не серая сноска.
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            modifier = Modifier.alignByBaseline(),
+                        )
+                    }
                 }
             }
         },
@@ -159,3 +198,11 @@ fun ScTopBarAction(
         )
     }
 }
+
+/**
+ * То же, что [scPressArea], но только когда кнопка есть: `null` в параметра
+ * означал бы нежащуюся приписку, а не отдельный вид нажатия.
+ */
+@Composable
+private fun Modifier.scPressAreaIf(onClick: (() -> Unit)?): Modifier =
+    onClick?.let { scPressArea(it) } ?: this

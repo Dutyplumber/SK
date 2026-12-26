@@ -3,16 +3,20 @@ package com.sc.app.ui.screens
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -24,8 +28,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import com.sc.app.R
+import com.sc.app.ui.components.DialogBody
+import com.sc.app.ui.components.DialogText
+import com.sc.app.ui.components.DialogTitle
+import com.sc.app.ui.components.ScDialog
 import com.sc.app.ui.components.ScListItem
 import com.sc.app.ui.components.ScTextField
 import com.sc.app.ui.components.ScTopAppBar
@@ -33,7 +42,10 @@ import com.sc.app.ui.components.ScTopBarAction
 import com.sc.app.ui.model.AllCategories
 import com.sc.app.ui.model.Recipe
 import com.sc.app.ui.model.RecipeCategories
+import com.sc.app.ui.model.displayTitle
+import com.sc.app.ui.model.isAuthorRecipe
 import com.sc.app.ui.theme.ScDimens
+import com.sc.app.ui.theme.ScFabContainer
 import com.sc.app.ui.theme.ScPressLabel
 import com.sc.app.ui.theme.ScPressSurface
 import com.sc.app.ui.theme.ScText
@@ -44,10 +56,17 @@ import com.sc.app.ui.theme.ScTheme
  *
  * Раскладка: приподнятая шапка с гамбургером, поле поиска, горизонтальный ряд
  * чипов категорий и список рецептов. Список фильтруют и текст запроса,
- * и категория.
+ * и категория, и переключатель авторских рецептов в шапке.
  *
  * [recipes] — загруженная база (см. `RecipeRepository`): сам экран ничего не
  * знает о хранилище, поэтому и превью, и экран остаются честными.
+ *
+ * [showAsm] — включены ли авторские рецепты (суффикс `(asm)` в названии).
+ * Значение приходит из настроек и переживает перезапуск; сам экран его не
+ * меняет, а отдаёт нажатие наружу через [onShowAsmChange]. Авторские рецепты —
+ * *дополнение*, а не отдельный фильтр: с включённым переключателем в выдаче
+ * остаются и рецепты пользователя, и авторские, с учётом выбранной категории и
+ * поисковой строки.
  *
  * Каждый отступ берётся из [ScDimens], а каждая строка — из [ScListItem], так
  * что экран совпадает с остальным приложением без зашитых чисел.
@@ -59,20 +78,26 @@ fun RecipeBaseScreen(
     onMenuClick: () -> Unit = {},
     onRecipeClick: (Recipe) -> Unit = {},
     onAddRecipeClick: () -> Unit = {},
+    showAsm: Boolean = true,
+    onShowAsmChange: (Boolean) -> Unit = {},
 ) {
     var query by remember { mutableStateOf("") }
     var category by remember { mutableStateOf(AllCategories) }
+    // Открыта ли справка по экрану (кнопка «и» в шапке).
+    var helpOpen by remember { mutableStateOf(value = false) }
 
     // «Все» — первый чип и означает «без фильтра по категории».
     val categories = remember { listOf(AllCategories) + RecipeCategories }
 
-    val visible = remember(recipes, query, category) {
+    val visible = remember(recipes, query, category, showAsm) {
         recipes.filter { recipe ->
             val byCategory = (category == AllCategories) || (recipe.category == category)
             val byQuery = query.isBlank() ||
                 recipe.title.contains(query, ignoreCase = true) ||
                 recipe.category.contains(query, ignoreCase = true)
-            byCategory && byQuery
+            // Выключенный переключатель Оставляет только рецепты пользователя.
+            val byAuthor = showAsm || !recipe.isAuthorRecipe
+            byCategory && byQuery && byAuthor
         }
     }
 
@@ -83,18 +108,31 @@ fun RecipeBaseScreen(
             ScTopAppBar(
                 title = "База рецептов",
                 onMenuClick = onMenuClick,
+                // Переключатель авторских рецептов — часть названия экрана:
+                // «База рецептов + ASM» (видны) или «База рецептов − ASM»
+                // (только своё). Сам знак и есть состояние переключателя:
+                // плюс — авторские добавлены к выдаче, минус — отняты.
+                note = "ASM",
+                noteIcon = painterResource(
+                    if (showAsm) R.drawable.sc_ic_add else R.drawable.sc_ic_minus,
+                ),
+                onNoteClick = { onShowAsmChange(!showAsm) },
                 actions = {
-                    // «Плюс» — новый рецепт. Иконка та же, что действия справа
-                    // в шапке «Рецепта» (голая иконка, без подложки и рипла),
-                    // и с тем же зазором до правого края.
+                    // Справка по экрану — единственное действие справа: «и»
+                    // тем же глифом-действием, что "+" в шапке «Рецепта».
                     Spacer(Modifier.width(ScDimens.TopBarActionGap))
                     ScTopBarAction(
-                        painter = painterResource(R.drawable.sc_ic_add),
-                        contentDescription = "Новый рецепт",
-                        onClick = onAddRecipeClick,
+                        painter = painterResource(R.drawable.sc_ic_info),
+                        contentDescription = "Как пользоваться базой",
+                        onClick = { helpOpen = true },
                     )
                 },
             )
+        },
+        floatingActionButton = {
+            // «Новый рецепт» — плавающая кирпичная кнопка, как «Сброс» на
+            // «Рецепте»: единственное цветное пятно экрана.
+            AddRecipeFab(onClick = onAddRecipeClick)
         },
     ) { padding ->
         Column(
@@ -160,20 +198,81 @@ fun RecipeBaseScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(horizontal = ScDimens.ScreenPadding),
-                    verticalArrangement = Arrangement.spacedBy(ScDimens.ItemGap),
+                    // Зазор между карточками выдачи — свой токен, не общий
+                    // [ScDimens.ItemGap] (тем набраны чипы и диалоги).
+                    verticalArrangement = Arrangement.spacedBy(ScDimens.ListItemGap),
                 ) {
                     items(visible, key = { it.id }) { recipe ->
                         ScListItem(
-                            title = recipe.title,
+                            // Авторский рецепт помечен при показе (AuthorSuffix);
+                            // в данных название остаётся чистым.
+                            title = recipe.displayTitle,
                             // Тап по строке открывает рецепт; экран не знает,
                             // как именно происходит эта навигация.
                             onClick = { onRecipeClick(recipe) },
                         )
                     }
-                    item { Spacer(Modifier.height(ScDimens.ListEndGap)) }
+                    // Хвост списка: FAB висит над последними строками, поэтому
+                    // последней строке нужно уехать от неё на её высоту.
+                    item { Spacer(Modifier.height(ScDimens.FabScrollGap)) }
                 }
             }
         }
+    }
+
+    // Справка по экрану. Текст живёт рядом с экраном, а не в строковых
+    // ресурсах: он об'ясняет именно то, что видно на этой базе.
+    if (helpOpen) {
+        ScDialog(onDismissRequest = { helpOpen = false }) {
+            DialogText("Как пользоваться базой", style = DialogTitle)
+            // Кнопок нет: справку читают и закрывают тапом снаружи или
+            // системной кнопкой «назад» — Dialog слушает оба.
+            // Тело — по ширине диалога, как описание рецепта на «Рецепте»:
+            // строки расплюснуты по краям (justify).
+            DialogText(
+                BASE_HELP,
+                style = DialogBody.copy(textAlign = TextAlign.Justify),
+            )
+        }
+    }
+}
+
+/**
+ * Текст справки по экрану «База рецептов».
+ *
+ * Объясняет ровно то, что видно на экране, и ничего лишнего: поиск, чипы
+ * категорий, переключатель авторских рецептов и плавающая кнопка нового
+ * рецепта. Каждый абзац — с новой строки: диалог читается без оформления.
+ */
+private const val BASE_HELP =
+    "Поиск ищет по названию рецепта и по категории. Вводите и увидите. :)\n\n" +
+        "В шапке после «База рецептов» стоит «плюс ASM». " +
+        "Сам значок - это переключатель. " +
+        "Нажимайте на него и меняйте с плюса на минус. " +
+        "Если стоит плюс, то в базе будут видны авторские рецепты с пометкой (asm).\n\n" +
+        "Кирпичная кнопка внизу — новый рецепт."
+
+/**
+ * «Новый рецепт» — круглая плавающая кнопка внизу списка.
+ *
+ * Повторяет «Сброс» и кнопки редактора: [ScFabContainer] (единственный не
+ * серый тон приложения), круглая, с плюсом Material Symbols. Прежний «+» в
+ * шапке отменён — место в шапке занял переключатель авторских рецептов.
+ */
+@Composable
+private fun AddRecipeFab(onClick: () -> Unit) {
+    ScPressSurface(
+        shape = CircleShape,
+        onClick = onClick,
+        containerColor = ScFabContainer,
+        contentPadding = PaddingValues(ScDimens.FabPadding),
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.sc_ic_add),
+            contentDescription = "Новый рецепт",
+            tint = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.size(ScDimens.FabIconSize),
+        )
     }
 }
 

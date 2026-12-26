@@ -1,6 +1,18 @@
 package com.sc.app.ui.theme
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 
 // Бренд: чистый серый, без оттенка — у каждого цвета R == G == B.
 //
@@ -68,13 +80,21 @@ val ScInputBackground = Color(0xFFFFFFFF)
 val ScPlaceholder = Color(0xFFB4B4B4)
 
 /**
- * Тон нажатия и выделения: чистый белый. Идёт и на рябь нажатого элемента,
- * и в контейнер выбранного чипа или кнопки-опции, поэтому самый светлый тон
- * в приложении всегда означает «текущий выбор пользователя».
+ * Тон нажатия и выделения — молочный вариант кирпичного [ScFabContainer].
  *
- * Имя историческое — раньше тон был тёплым терракотовым.
+ * Идёт в контейнер выбранного чипа, кнопки-опции, чекбокса и всего,
+ * что нажимается через `ScPressSurface`, а также на [ScCard]. Один тон на
+ * два смысла — «нажато» и «выбрано» — поэтому выбор пользователя всегда
+ * окрашен в один цвет.
+ *
+ * Берётся от кирпичного (ScFabContainer = #B57A63) примерно 20% и разводится
+ * белым: #B57A63 × 0.2 + #FFFFFF × 0.8 → #F0E4E0. Тот же тёплый оттенок,
+ * что у плавающей кнопки, но сильно молочный — на нём читается чёрный текст
+ * (onSurface).
+ *
+ * Имя историческое (давно было терракотовым), но тон теперь снова тёплый.
  */
-val ScPressedPeach = Color(0xFFFFFFFF)
+val ScPressedPeach = Color(0xFFE7D8D2)
 
 /**
  * Заливка ненажатого чекбокса ингредиента в строке рецепта.
@@ -93,3 +113,43 @@ val ScCheckBoxIdle = Color(0xFFF2F2F2)
  * карточек.
  */
 val ScFabContainer = Color(0xFFB57A63)
+
+/**
+ * Образцы цветов для панели Compose Preview — чтобы крутить акцент
+ * ([ScPressedPeach]) и сразу видеть его рядом с поверхностями приложения
+ * (`surface`, `background`, поле ввода, кирпич FAB), без запуска на устройстве.
+ *
+ * Смотреть так: открыть этот файл → панель Compose Preview → нажать
+ * **Build & Refresh**. После правки цвета — снова Build & Refresh.
+ */
+@Preview(name = "Цвета акцента", widthDp = 340, heightDp = 120)
+@Composable
+private fun AccentPreview() {
+    ScTheme {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(12.dp),
+        ) {
+            // Акцент — молочный кирпич (выбранный чип / нажатая кнопка).
+            Swatch(ScPressedPeach)
+            // Поверхность — на ней лежит акцент.
+            Swatch(MaterialTheme.colorScheme.surface)
+            // Фон — середина градиента.
+            Swatch(MaterialTheme.colorScheme.background)
+            // Поле ввода — белое окно.
+            Swatch(ScInputBackground)
+            // Сам кирпич FAB — цвет, от которого берётся акцент.
+            Swatch(ScFabContainer)
+        }
+    }
+}
+
+/** Один квадратик-образец с подписью цвета — для превью выше. */
+@Composable
+private fun Swatch(color: Color) {
+    Box(
+        modifier = Modifier
+            .size(48.dp)
+            .background(color, RoundedCornerShape(8.dp)),
+    )
+}

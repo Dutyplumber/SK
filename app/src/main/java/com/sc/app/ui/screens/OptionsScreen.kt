@@ -9,8 +9,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarData
@@ -19,11 +21,19 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.sc.app.R
+import com.sc.app.ui.components.ScTextField
 import com.sc.app.ui.components.ScTopAppBar
 import com.sc.app.ui.theme.ScCard
 import com.sc.app.ui.theme.ScDimens
@@ -58,7 +68,11 @@ fun OptionsScreen(
     onExportDatabase: () -> Unit = {},
     onImportDatabase: () -> Unit = {},
     onMenuClick: () -> Unit = {},
+    authorMode: Boolean = false,
+    onAuthorPassword: (String) -> Unit = {},
 ) {
+    // Что ввёл пользователь в поле «Авторский».
+    var password by remember { mutableStateOf("") }
     // Результаты выгрузки/загрузки всплывают сообщением внизу экрана вместо
     // строки текста на карточке.
     //
@@ -113,13 +127,37 @@ fun OptionsScreen(
                     ) {
                         TextScaleStep.entries.forEach { step ->
                             OptionButton(
-                                label = step.label,
+                                // Глиф тот же, а размер — свой у каждой ступени: так
+                                // кнопка сама показывает «маленький / средний / большой»
+                                // текст (см. TextScaleStep.iconSize).
+                                iconSize = step.iconSize,
                                 selected = step == textScale,
                                 onClick = { onTextScaleChange(step) },
                                 modifier = Modifier.weight(1f),
                             )
                         }
                     }
+                }
+            }
+
+            // Шуточная карточка: тёмной темы в приложении нет и не будет.
+            ScCard(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.padding(
+                        horizontal = ScDimens.CardPaddingH,
+                        vertical = ScDimens.CardPaddingV,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(ScDimens.ItemGap),
+                ) {
+                    CardHeading(text = "Тёмная тема")
+
+                    Spacer(Modifier.height(2.dp))
+
+                    Text(
+                        text = "А нет никакой тёмной темы в приложении - нефиг лазить на кухне по ночам!",
+                        style = ScText.main,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
                 }
             }
 
@@ -162,6 +200,51 @@ fun OptionsScreen(
                             // читается как часть ряда кнопок, а не мелкий шрифт.
                             style = ScText.main,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+
+            // Авторский режим: тот, кто знает пароль, становится автором —
+            // все его новые рецепты получают метку автора. Остальные видят
+            // просто поле ввода без подписей.
+            ScCard(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.padding(
+                        horizontal = ScDimens.CardPaddingH,
+                        vertical = ScDimens.CardPaddingV,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(ScDimens.ItemGap),
+                ) {
+                    CardHeading(text = "Авторский режим")
+
+                    Spacer(Modifier.height(0.dp))
+
+                    if (authorMode) {
+                        // Режим уже включён и не выключается (до переустановки).
+                        Text(
+                            text = "Режим автора включён",
+                            style = ScText.main,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    } else {
+                        ScTextField(
+                            value = password,
+                            onValueChange = { password = it },
+                            textStyle = ScText.main,
+                            placeholder = "пароль",
+                            keyboardType = KeyboardType.Password,
+                            contentDescription = "Авторский пароль",
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        DatabaseButton(
+                            label = "Войти",
+                            onClick = {
+                                // Пустой пароль не отправляем: тогда ошибка —
+                                // не про неверный пароль, а про пустое поле.
+                                if (password.isNotEmpty()) onAuthorPassword(password)
+                            },
+                            modifier = Modifier.fillMaxWidth(),
                         )
                     }
                 }
@@ -227,30 +310,40 @@ private fun DatabaseButton(
 }
 
 /**
- * Кнопка-опция: та же [ScPressSurface], что и у любой нажимаемой поверхности
- * в приложении.
+ * Кнопка выбора размера текста: та же [ScPressSurface], что и у любой нажимаемой
+ * поверхности, но вместо подписи — глиф `sc_ic_format_size`, и **размер глифа**
+ * разный у трёх ступеней (см. [TextScaleStep.iconSize]) — так кнопка сама
+ * обозначает «маленький / средний / большой», без слов.
  *
- * Выбранная — белая (тот же тон, что у нажатой поверхности), так что
- * «выбрано» и «нажато» говорят на одном языке: белое значит «опция,
- * с которой пользователь работает прямо сейчас».
+ * Высота у всех трёх кнопок **одинаковая** ([ScDimens.OptionButtonHeight]) —
+ * разной бывает только иконка внутри; иначе ряд плясал бы по высоте.
+ *
+ * Выбранная — акцентная (тот же тон, что у нажатой поверхности), так что
+ * «выбрано» и «нажато» говорят на одном языке.
  */
 @Composable
 private fun OptionButton(
-    label: String,
+    iconSize: Dp,
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     ScPressSurface(
-        modifier = modifier,
+        // Высота одна у всех трёх кнопок (по средней ступени), сама иконка —
+        // разного размера; поэтому вертикальные отступы — без `ButtonPaddingV`
+        // (крупная 30 dp иконка иначе не влезла бы в эту высоту).
+        modifier = modifier.height(ScDimens.OptionButtonHeight),
         selected = selected,
-        contentPadding = PaddingValues(
-            horizontal = ScDimens.ButtonPaddingH,
-            vertical = ScDimens.ButtonPaddingV,
-        ),
+        contentPadding = PaddingValues(horizontal = ScDimens.ButtonPaddingH),
         onClick = onClick,
     ) {
-        ScPressLabel(label)
+        Icon(
+            painter = painterResource(R.drawable.sc_ic_format_size),
+            // Подпись озвучивается для скринридеров; размер — по ступени.
+            contentDescription = "Размер текста",
+            tint = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.size(iconSize),
+        )
     }
 }
 

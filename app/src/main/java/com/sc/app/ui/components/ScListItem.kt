@@ -30,7 +30,14 @@ fun ScListItem(
     onClick: (() -> Unit)? = null,
     containerColor: Color? = null,
 ) {
-    ScCard(modifier = modifier.fillMaxWidth(), onClick = onClick, containerColor = containerColor) {
+    ScCard(
+        modifier = modifier.fillMaxWidth(),
+        onClick = onClick,
+        containerColor = containerColor,
+        // Бевел — только у карточек выдачи: строка немного выпуклая,
+        // не плоский лист. Остальные карточки пока без него.
+        bevel = true,
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()

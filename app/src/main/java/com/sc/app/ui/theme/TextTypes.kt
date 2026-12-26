@@ -7,6 +7,8 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
@@ -93,12 +95,16 @@ const val ScTextTracking: Float = 0f
 
 /**
  * Ступени трёхпозиционного переключателя размера текста: −15 %, 0, +15 %.
- * [label] — то, что показывают кнопки-опции.
+ *
+ * [label] — подпись (для документации/списка; в UI боляше не выводится — кнопки
+ * показывают глиф [com.sc.app.R.drawable.sc_ic_format_size] разного [iconSize]).
+ * [iconSize] — размер глифа на кнопке этой ступени (dp): сама иконка и есть
+ * «увеличивающаяся буква» — маленькая / средняя / большая.
  */
-enum class TextScaleStep(val multiplier: Float, val label: String) {
-    Small(0.85f, "−15"),
-    Default(1.0f, "Норм"),
-    Large(1.15f, "+15")
+enum class TextScaleStep(val multiplier: Float, val label: String, val iconSize: Dp) {
+    Small(0.85f, "−15", 18.dp),
+    Default(1.0f, "Норм", 24.dp),
+    Large(1.15f, "+15", 30.dp)
 }
 
 /**

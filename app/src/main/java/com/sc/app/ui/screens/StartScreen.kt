@@ -78,7 +78,12 @@ fun StartScreen(
                 // радиусу, поэтому серой рамки вокруг не видно: карточка —
                 // ровно размер логотипа.
                 Spacer(Modifier.height(ScDimens.StartLogoTop))
-                ScCard(modifier = Modifier.size(ScDimens.StartLogoSize)) {
+                ScCard(
+                    modifier = Modifier.size(ScDimens.StartLogoSize),
+                    // Поверх карточки — картинка логотипа на всю площадь,
+                    // поэтому фаска не нужна: она всё равно исчезла бы под ней.
+                    bevel = false,
+                ) {
                     Image(
                         painter = painterResource(R.drawable.sclogosolid),
                         contentDescription = "Смоля кухня",

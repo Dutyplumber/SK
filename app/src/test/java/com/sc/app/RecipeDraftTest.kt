@@ -19,7 +19,7 @@ import org.junit.Test
 class RecipeDraftTest {
 
     private val recipe = Recipe(
-        id = "Блины",
+        id = "abc123def456",
         title = "Блины",
         category = "Завтраки",
         ingredients = listOf(
@@ -88,10 +88,83 @@ class RecipeDraftTest {
     @Test
     fun a_copy_is_a_different_recipe_than_the_original() {
         // Копия должна быть новой: её сохранение добавляет второй рецепт,
-        // а не перезаписывает оригинал.
+        // а не перезаписывает оригинал. id у копии нет — его выдаст репозиторий.
         val copy = RecipeDraft.copyOf(recipe).toRecipe()
 
-        assertEquals("Блины (копия)", copy?.id)
+        assertEquals("Блины (копия)", copy?.title)
+        assertEquals("", copy?.id)
         assertFalse(copy?.id == recipe.id)
+    }
+
+    @Test
+    fun copy_of_an_author_recipe_loses_the_author_mark() {
+        // Копия — всегда пользовательский рецепт: её можно править.
+        val copy = RecipeDraft.copyOf(recipe.copy(author = true))
+
+        assertFalse(copy.author)
+        assertEquals("Блины (копия)", copy.title)
+    }
+
+    @Test
+    fun copy_strips_the_author_suffix_from_the_title() {
+        // Если в названии всё же оказался суффикс (пусть и не должно), копия
+        // не должна его тащить: иначе её не сохранить.
+        val copy = RecipeDraft.copyOf(recipe.copy(title = "Блины (asm)"))
+
+        assertEquals("Блины (копия)", copy.title)
+    }
+
+    @Test
+    fun a_title_with_the_author_suffix_cannot_be_saved() {
+        // Запрещённая пометка в названии — форма не готова к сохранению.
+        val draft = RecipeDraft.from(recipe).copy(title = "Блины (asm)")
+
+        assertTrue(draft.hasAuthorSuffix)
+        assertFalse(draft.canSave)
+        assertNull(draft.toRecipe())
+    }
+
+    @Test
+    fun the_author_suffix_is_caught_in_any_case() {
+        // Любой регистр: (asm), (ASM), (Asm).
+        listOf("(asm)", "(ASM)", "(Asm)").forEach { suffix ->
+            val draft = RecipeDraft.from(recipe).copy(title = "Блины $suffix")
+            assertTrue("не поймали $suffix", draft.hasAuthorSuffix)
+            assertNull(draft.toRecipe())
+        }
+    }
+
+    @Test
+    fun the_author_suffix_is_caught_even_with_cyrillic_lookalikes() {
+        // Кириллические двойники латинских a, s, m выглядят так же,
+        // как авторская пометка, — ловятся тоже.
+        listOf("(асм)", "(АСМ)", "(аСм)", "(аsм)").forEach { suffix ->
+            val draft = RecipeDraft.from(recipe).copy(title = "Блины $suffix")
+            assertTrue("не поймали $suffix", draft.hasAuthorSuffix)
+            assertNull(draft.toRecipe())
+        }
+    }
+
+    @Test
+    fun the_author_suffix_is_only_the_one_in_parentheses() {
+        // Простое слово «asm» в названии — не пометка, сохранять можно.
+        val draft = RecipeDraft.from(recipe).copy(title = "Блины как у asm")
+
+        assertFalse(draft.hasAuthorSuffix)
+        assertTrue(draft.canSave)
+    }
+
+    @Test
+    fun editing_a_recipe_keeps_its_id_and_author_mark() {
+        // Переименование — всё равно тот же рецепт: id и метка автора
+        // остаются прежними.
+        val authorRecipe = recipe.copy(author = true)
+        val draft = RecipeDraft.from(authorRecipe).copy(title = "Оладьи")
+
+        val rebuilt = draft.toRecipe()
+
+        assertEquals("abc123def456", rebuilt?.id)
+        assertEquals("Оладьи", rebuilt?.title)
+        assertTrue(rebuilt?.author == true)
     }
 }

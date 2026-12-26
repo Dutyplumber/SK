@@ -29,12 +29,22 @@ import kotlin.math.roundToInt
  */
 object RecipeCsv {
 
+    const val COL_ID = "id"
     const val COL_TITLE = "Название рецепта"
     const val COL_CATEGORY = "Категория"
     const val COL_INGREDIENT = "Ингредиент"
     const val COL_AMOUNT = "Граммовка"
     const val COL_UNIT = "Единица измерения"
     const val COL_DESCRIPTION = "Описание рецепта"
+    const val COL_AUTHOR = "Автор"
+
+    /**
+     * Значение колонки «Автор» у авторского рецепта. Пусто — пользовательский.
+     *
+     * Эта метка — единственный источник признака авторства; в название рецепта
+     * она не попадает (приложение дорисовывает её само при показе).
+     */
+    const val AUTHOR_MARK = "asm"
 
     /**
      * Предлагаемое имя файла в системном диалоге «сохранить как».
@@ -48,12 +58,14 @@ object RecipeCsv {
 
     /** Порядок колонок в файле. */
     val Columns = listOf(
+        COL_ID,
         COL_TITLE,
         COL_CATEGORY,
         COL_INGREDIENT,
         COL_AMOUNT,
         COL_UNIT,
         COL_DESCRIPTION,
+        COL_AUTHOR,
     )
 
     /** Строка заголовков в том виде, в каком она лежит в файле. */
@@ -89,11 +101,13 @@ object RecipeCsv {
                     Columns.joinToString(",") { column ->
                         escape(
                             when (column) {
+                                COL_ID -> if (first) recipe.id else ""
                                 COL_TITLE -> if (first) recipe.title else ""
                                 COL_CATEGORY -> if (first) recipe.category else ""
                                 COL_INGREDIENT -> ingredient.name
                                 COL_AMOUNT -> formatAmount(ingredient.amount)
                                 COL_UNIT -> ingredient.unit
+                                COL_AUTHOR -> if (first && recipe.author) AUTHOR_MARK else ""
                                 else -> if (first) recipe.description else ""
                             },
                         )
@@ -148,13 +162,21 @@ object RecipeCsv {
 
         val recipes = LinkedHashMap<String, Recipe>()
         // Значения, которые наследуют строки с пустыми ячейками рецепта.
+        var carriedId = ""
         var carriedTitle = ""
         var carriedCategory = ""
         var carriedDescription = ""
+        var carriedAuthor = false
 
         rows.drop(1).forEachIndexed { rowIndex, row ->
             val line = rowIndex + 2 // нумерация с 1, заголовок — строка 1
             fun cell(column: String): String = row.getOrNull(index.getValue(column)).orEmpty().trim()
+
+            val id = cell(COL_ID).ifEmpty { carriedId }
+            if (id.isEmpty()) {
+                throw FormatException("Строка $line: не указан id рецепта")
+            }
+            carriedId = id
 
             val title = cell(COL_TITLE).ifEmpty { carriedTitle }
             if (title.isEmpty()) {
@@ -174,6 +196,12 @@ object RecipeCsv {
             val description = cell(COL_DESCRIPTION).ifEmpty { carriedDescription }
             carriedDescription = description
 
+            // Авторский ли рецепт: признак — только из колонки «Автор».
+            // Пустая ячейка — пользовательский; в строке первого ингредиента
+            // значение остаётся на остальные строки рецепта (fill down).
+            val author = cell(COL_AUTHOR).ifEmpty { if (carriedAuthor) AUTHOR_MARK else "" }
+            carriedAuthor = author.isNotEmpty()
+
             val amountText = cell(COL_AMOUNT).replace(',', '.')
             val amount = amountText.toDoubleOrNull()
                 ?: throw FormatException("Строка $line: граммовка «$amountText» — не число")
@@ -192,14 +220,15 @@ object RecipeCsv {
                 unit = unit,
             )
 
-            val existing = recipes[title]
-            recipes[title] = if (existing == null) {
+            val existing = recipes[id]
+            recipes[id] = if (existing == null) {
                 Recipe(
-                    id = title,
+                    id = id,
                     title = title,
                     category = category,
                     ingredients = listOf(ingredient),
                     description = description,
+                    author = author.isNotEmpty(),
                 )
             } else {
                 existing.copy(ingredients = existing.ingredients + ingredient)

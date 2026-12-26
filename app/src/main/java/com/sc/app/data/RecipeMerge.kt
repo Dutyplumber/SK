@@ -25,13 +25,15 @@ data class MergeResult(
 /**
  * Чистое слияние [incoming] (разобранного из файла) с [current] (базой).
  *
- * Ключ — название рецепта, тот же, что использует CSV-кодек: название и есть
- * идентичность рецепта ([Recipe.id]). Порядок: сначала база, потом рецепты,
- * которые есть только в файле, — чтобы список не перетасовывался при загрузке.
+ * Ключ слияния — id рецепта ([Recipe.id]), а не название: он выдаётся
+ * приложением один раз и не меняется, так что «Блины» пользователя и «Блины»
+ * из авторской базы — два * разных * рецепта и не затирают друг друга. Порядок:
+ * сначала база, потом рецепты, которые есть только в файле, — чтобы список не
+ * перетасовывался при загрузке.
  */
 fun mergeRecipes(current: List<Recipe>, incoming: List<Recipe>): MergeResult {
-    val fromFile = incoming.associateBy(Recipe::title)
-    val currentByTitle = current.associateBy(Recipe::title)
+    val fromFile = incoming.associateBy(Recipe::id)
+    val currentById = current.associateBy(Recipe::id)
 
     var added = 0
     var changed = 0
@@ -39,7 +41,7 @@ fun mergeRecipes(current: List<Recipe>, incoming: List<Recipe>): MergeResult {
 
     // Сохраняем порядок базы; каждую запись либо обновляем, либо оставляем как есть.
     val merged = current.asSequence().map { existing ->
-        when (val replacement = fromFile[existing.title]) {
+        when (val replacement = fromFile[existing.id]) {
             null -> existing // нет в файле — оставляем как есть
             existing -> {
                 unchanged++
@@ -54,7 +56,7 @@ fun mergeRecipes(current: List<Recipe>, incoming: List<Recipe>): MergeResult {
 
     // Рецепты из файла, о которых база знать не знает.
     incoming.forEach { recipe ->
-        if (currentByTitle[recipe.title] == null) {
+        if (currentById[recipe.id] == null) {
             merged.add(recipe)
             added++
         }
