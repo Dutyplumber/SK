@@ -291,23 +291,59 @@ Ripple в приложении выключен глобально (`LocalRipple
 
 | Токен | Значение |
 |---|---|
-| `StartCardPadding` | 12.dp — зазор карточки до краёв экрана |
-| `StartLogoSize` / `StartLogoTop` | 190 / 56 dp — логотип и воздух над ним |
+| `StartLogoSize` / `StartLogoTop` | 228 / 48 dp — логотип и воздух над ним |
+| `StartButtonsTop` | 104.dp — воздух между логотипом и первой кнопкой |
 | `StartButtonGap` / `StartButtonPaddingV` | 10 / 16 dp — кнопки |
-| `StartFooterGap` / `StartFooterPadding` / `StartFooterBottom` | 12 / 4 / 4 dp — подпись «ANVstudio.SmallyCook» внизу карточки |
+| `StartFooterGap` / `StartFooterPadding` / `StartFooterBottom` | 12 / 4 / 4 dp — подпись «ANVstudio.SmallyCook» внизу экрана |
+
+### Системные панели — `MainActivity.kt`
+
+Обе панели (статус-бар и навигационная) — **прозрачные, значки тёмные** (`SystemBarStyle.light`):
+
+```kotlin
+val scrim = if (Build.VERSION.SDK_INT >= Q) Color.TRANSPARENT else ScGradientTopLight.toArgb()
+val barStyle = SystemBarStyle.light(scrim, scrim)
+enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
+```
+
+- **API 29+** — панель действительно прозрачна, сквозь неё виден градиент.
+- **API 23–28** — прозрачности нет, `enableEdgeToEdge` красит её вторым тоном (`darkScrim`),
+  поэтому там — `ScGradientTopLight`, чтобы панель слилась с вершиной градиента, а не чёрная.
+- **`SystemBarStyle.dark(color)`** дал бы светлые значки на тёмном фоне (белые — но не наш случай).
+- Задать **произвольный цвет значков нельзя** (есть только тёмные/светлые);
+  утолщать значки тоже нельзя — их рисует SystemUI.
+- Свою панель навигации не делали: она ломается на чужом устройстве (другая плотность, жесты).
 
 ### Тени — `ScElevation.kt`
 
 - `ScElevationRaised = 16.dp` (прошло 8 → 16)
 - `ScElevationPressed = 6.dp` (3 → 6)
+- **`ScElevationTopBar = 8.dp`** — своя ширина тени шапки (не как у карточек)
+- **`ScShadowLayersTopBar = 3`** — стопка слоёв тени шапки (альфа уже 1f, гуще — только слоями)
+- **`ScShadowAlpha = 1f`** — плотность тени всех (дефолт `scShadow`), `ScShadowAlphaTopBar` **удалён**
+  (заменён на слои)
 
-Тени — платформенный `Modifier.shadow` через `ScShadow(elevation, shape)`.
+Тени — платформенный `Modifier.shadow` через `scShadow(elevation, shape, alpha, layers)`:
+при `layers > 1` `shadow` кладётся несколько раз подряд (край темнеет). `alpha` красит
+оба теневых цвета (`ambientColor` + `spotColor`).
 
-### Бевел (выпуклая фаска) — `Modifier.scBevel(shape)`
+### Бевел (выпуклая фаска) — `Modifier.scBevel(shape, lightAlpha, darkAlpha, width)`
 
 Карточки и нажимаемые поверхности **выпуклые**: по контуру идёт светлая грань
 (блик) и тёмная (тень внизу-справа). Готово через `drawBehind` + `drawOutline(Stroke)`
 по `Outline` формы (повторяет скругление без ручной геометрии).
+
+**Ручки** (все — в `ScElevation.kt`):
+
+| Токен | Значение | Что |
+|---|---|---|
+| `ScBevelWidth` | 3.dp | толщина грани (серые карточки, чипы, кнопки) |
+| `ScBevelLightAlpha` / `ScBevelDarkAlpha` | 0.5 / 0.1 | яркость граней у серых |
+| `ScBevelWidthFab` | 4.dp | толщина грани **кирпичных FAB** |
+| `ScBevelLightAlphaFab` / `ScBevelDarkAlphaFab` | 0.5 / 0.5 | яркость граней **FAB** |
+
+На кирпиче белая грань 0.5 давала яркий нимб — поэтому у FAB своя тройка, `ScPressSurface`
+пробрасывает `bevelWidth` / `bevelLightAlpha` / `bevelDarkAlpha`.
 
 - Светлая обводка — по **всему** контуру (`Color.White` × `ScBevelLightAlpha`).
 - Тёмная — градиентом (`Brush.verticalGradient`/`horizontalGradient`), прозрачна до
@@ -329,9 +365,11 @@ Ripple в приложении выключен глобально (`LocalRipple
 
 - **`ScCard(modifier, onClick, containerColor, bevel)`** — `shadow` + `clip(RoundedCornerShape(CardRadius))` + `background(surface или containerColor)` + `scBevel` (по дефолту `bevel = true`); при нажатии — тень 16 → 6 dp и заливка `ScPressedContainer`.
 - **`ScListItem(title, onClick, containerColor)`** — `ScCard` + `Row`, **только заголовок** (`ScText.listPositions`); `subtitle`/`trailing` и `SingleLineTitle` удалены; `maxLines = 2`, `overflow = Ellipsis`, отступ по вертикали — `ScDimens.ListItemPaddingV`.
-- **`ScTopAppBar(title, onMenuClick, onBackClick, note, actions)`** — raised, скругление снизу 20 dp; `onBackClick` заменяет гамбургер на стрелку (`painterResource(R.drawable.sc_ic_arrow_back)`), меню — `sc_ic_menu`; `note` — слово в скобках right после названия на той же базовой линии (`alignByBaseline()`), `ScText.listPositions`, например «(пересчитан)». Заголовок — **одна строка**, при нехватке ширины обрезается многоточием (`weight(1f, fill = false)`), чтобы не выдавить `actions`.
+- **`ScTopAppBar(title, onMenuClick, onBackClick, note, noteIcon, onNoteClick, actions, content)`** — `Column` с тенью и фоном `surface` на **всей** панели: тень `ScElevationTopBar` (8 dp) в 3 слоя (`ScShadowLayersTopBar`), скругление снизу `CardRadius` (8 dp); внутри — M3 `TopAppBar` (свой тон снят: `Color.Transparent`) + слот `content` (`ColumnScope`). `content` — дополнительный блок под заголовком: на «Базе рецептов» там поиск и строка выбора категории, так что тень отбрасывает **вся** панель целиком.
+  `onBackClick` заменяет гамбургер на стрелку (`sc_ic_arrow_back`), меню — `sc_ic_menu`; `note` — слово на той же базовой линии (`alignByBaseline()`), `ScText.screenTitle`; `noteIcon` — глиф перед словом (`TopBarNoteIconSize` 28 dp), `onNoteClick` делает пару «глиф + слово» кнопкой через `scPressArea`. Заголовок — одна строка с многоточием (`weight(1f, fill = false)`).
+- **`ScStamp(text = StampText, modifier)`** (`components/ScStamp.kt`) — штамп «ANVstudio.SmallyCook»: общий для «Старта» и шторки меню. `StampText` — константа; начертание обычное (`FontWeight.Normal`), цвет `ScStampInk` (`#E8E8E8` — едва заметный), `lineHeight = fontSize`, `maxLines = 1`, `fillMaxWidth()` + по центру.
 - **`ScTopBarAction(painter: Painter, contentDescription, onClick)`** — иконка-действие справа в шапке: голая иконка без подложки/тени/рипла (`Box` 48 dp с `clickable(indication = null)`, внутри `Icon(painter)` размером `TopBarIconSize` 22 dp), между иконками — `TopBarActionGap`. Принимает `Painter`, не `ImageVector` (с переходом на свои drawable).
-- **`ScPressSurface(modifier, shape, selected, enabled, containerColor, role, contentPadding, elevationRaised, elevationPressed, bevel, onClick, content)`** и **`ScPressLabel(text)`** — см. «Нажатие». Чипы, кнопки, FAB, диалоговые кнопки, чекбокс. `elevationRaised/elevationPressed` — по дефолту `ScElevationRaised/Pressed`, переопределяет чекбокс (`CheckBoxElevation*`). `bevel = true` по умолчанию; чекбокс — `bevel = false`.
+- **`ScPressSurface(modifier, shape, selected, enabled, containerColor, role, contentPadding, elevationRaised, elevationPressed, bevel, bevelLightAlpha, bevelDarkAlpha, bevelWidth, onClick, content)`** и **`ScPressLabel(text)`** — см. «Нажатие». Чипы, кнопки, FAB, диалоговые кнопки, чекбокс. `elevationRaised/elevationPressed` — по дефолту `ScElevationRaised/Pressed`, переопределяет чекбокс (`CheckBoxElevation*`). `bevel = true` по умолчанию; чекбокс — `bevel = false`. `bevelLightAlpha`/`bevelDarkAlpha`/`bevelWidth` — по дефолту общие `ScBevel*`, переопределяют кирпичные FAB (`ScBevel*Fab`).
 - **`scPressArea(onClick)`** — модификатор для текста внутри карточки (имя ингредиента, граммовка).
 - **`ScTextField(...)`** — своё поле ввода (см. «Поля ввода»). Заменил `OutlinedTextField` везде;
   `textFieldColors()` удалён (белое окно рисуется в decorationBox компонента).
@@ -458,9 +496,10 @@ Ripple в приложении выключен глобально (`LocalRipple
 
 ### «Старт» (`StartScreen.kt`)
 - Стартовый экран приложения; **без шапки и дровера**, на градиенте.
-- Одна большая `ScCard` на весь экран (вокруг — `StartCardPadding` градиента;
-  `statusBarsPadding()` + `navigationBarsPadding()` снаружи карточки).
-- Сверху карточка логотипа (`ScCard` размером `StartLogoSize` = 228 dp; логотип
+- **Карточки-подложки на весь экран НЕТ** — элементы лежат прямо на градиенте
+  (`statusBarsPadding()` + `navigationBarsPadding()` + `padding(horizontal = ScreenPadding)`
+  у самой `Column`, выравнивание `CenterHorizontally`). См. «История откатов».
+- Сверху **карточка логотипа** (`ScCard` размером `StartLogoSize` = 228 dp; логотип
   `sclogosolid` заливает её полностью и обрезан тем же радиусом, `ContentScale.Crop`),
   над ней `StartLogoTop` = 48 dp, под ней `StartButtonsTop` = 104 dp;
 - три `ScPressSurface`-кнопки шириной `StartButtonMaxWidth` = 280 dp по центру:
@@ -487,9 +526,8 @@ Ripple в приложении выключен глобально (`LocalRipple
   Кнопок в диалоге нет: закрывается тапом снаружи / системным «назад».
 - **Новый рецепт** — кирпичная круглая **FAB** (`AddRecipeFab`, `ScFabContainer`, `sc_ic_add`) —
   вместо прежнего «+» в шапке; внизу списка — `Spacer(FabScrollGap)`.
-- Поиск — `ScTextField` (свой компонент, см. «Поля ввода»): placeholder
-  **«название или категория»**, `textStyle = ScText.listPositions`; ищет по чистому `title`.
-- Ряд чипов категорий — **`ScPressSurface` + `ScPressLabel`** (не `FilterChip`); первый чип — `Все`.
+- **Поиск и выбор категории — в той же панели, что и заголовок** (слот `content` у `ScTopAppBar`). Поиск — `ScTextField`, placeholder **«название или категория»**, `textStyle = ScText.listPositions`; ищет по чистому `title` и по категории.
+- **Категория вместо чипов** — компонент `CategorySelectRow`: строка «Категория:» (`onSurfaceVariant`) + выбранное значение (`onSurface`, `weight(1f)`, `Ellipsis`) в `Row`, тап по всей строке (`scPressArea`) → `ScDialog` «Категория» со списком `RecipeCategories` (кнопки `ScPressSurface`, выбранная `selected`). Список: `AllCategories` первой строкой («Все»).
 - `LazyColumn` из `ScListItem` — `title = recipe.displayTitle` (у авторского дорисовывается
   ` (asm)`), `key = { it.id }`; зазор между карточками — **`ScDimens.ListItemGap`** (свой токен,
   не общий `ItemGap`); `onClick` → экран рецепта.
@@ -748,7 +786,42 @@ Ripple в приложении выключен глобально (`LocalRipple
 
 ## Состояние git (на момент паузы)
 
-- **После сессии «авторский режим» (ещё не закоммичено):**
+## Состояние git (на момент паузы)
+
+- **Последний коммит: `1b9124c` «Шапка-панель с поиском и категорией, системные панели,
+  штамп, фаска FAB»** (запушен). Предыдущий — `d838178` «Авторский режим, id рецептов,
+  колонка «Автор», бевел и молочный акцент».
+- **В коммите `1b9124c`:**
+  - **системные панели** (статус-бар и навигация) — `SystemBarStyle.light(scrim, scrim)`;
+    на API 29+ `Color.TRANSPARENT` (панель прозрачна, сквозь градиент), на 23–28 —
+    `ScGradientTopLight` (светлая плашка), значки тёмные везде.
+    В `MainActivity` больше нет константы `StatusBarColor`; импорт `ScGradientTopLight` + `toArgb()`;
+  - **«Старт»**: карточка-подложка на весь экран **убрана** — элементы лежат прямо
+    на градиенте (`padding(horizontal = ScreenPadding)`). Карточка логотипа осталась.
+    Токен `StartCardPadding` удалён;
+  - **штамп `ANVstudio.SmallyCook`** — общий компонент `components/ScStamp.kt`
+    (константа `StampText`, обычное начертание, тон `ScStampInk` = `#E8E8E8`, сжатый lineHeight).
+    Стоит на «Старте» и в подвале шторки меню (раньше — две разные вёрстки);
+  - **шапка «Базы рецептов» = одна панель**: `ScTopAppBar` получил слот
+    `content: @Composable ColumnScope.() -> Unit` — под заголовком лeжит поиск и выбор
+    категории. Тень/фон/скругление переехали с `TopAppBar` на внешний `Column`
+    (`TopAppBar` с `containerColor = Color.Transparent`), поэтому тень отбрасывается
+    всей панелью сразу. Скругление снизу — `ScDimens.CardRadius` (8 dp) вместо 20 dp;
+  - **тень шапки**: свои токены `ScElevationTopBar` (=8 dp) и `ScShadowLayersTopBar` (3 слоя),
+    `scShadow(elevation, shape, alpha, layers)` — стопка слоёв, т.к. альфа уже 1f;
+  - **категория — не чипы**, а строка «Категория:» + значение, тап → `ScDialog`
+    со списком `RecipeCategories`. На «Базе рецептов» это `CategorySelectRow` (в панели),
+    в **редакторе** — отдельная карточка `EditorCategoryCard` (`ScCard(onClick = ...)`).
+    В редакторе не выбрана → серый плейсхолдер «Не выбрана»;
+  - **фаска**: `scBevel(shape, lightAlpha, darkAlpha, width)` и параметры
+    `ScPressSurface` (`bevelLightAlpha`, `bevelDarkAlpha`, `bevelWidth`); у кирпичных FAB
+    свои `ScBevelWidthFab` (=4 dp), `ScBevelLightAlphaFab` (=0.5f), `ScBevelDarkAlphaFab` (=0.5f);
+    серые — общие `ScBevelWidth` 3 dp / 0.5 / 0.1;
+  - `ScDimens`: удалены `TopBarHeight` (в карточке шапки не нужен); `TopBarMarginV` удалён;
+    `TopBarFadeHeight` удалялся и возвращался — **окончательно удалён** (затухание отменено).
+  - **67 юнит-тестов** зелёные.
+
+- **В коммите `d838178` «Авторский режим, id рецептов…»:**
   - **id рецепта** — новая колонка `id` (первая), 22-символьный base64url (`newRecipeId()`);
     `Recipe.id` больше не название; слияние (`mergeRecipes`) по `Recipe::id`;
   - **колонка `Автор`** (8-я): `asm`/пусто; `Recipe.author`, `isAuthorRecipe = author`,
@@ -772,22 +845,12 @@ Ripple в приложении выключен глобально (`LocalRipple
   - **диалог «Не все поля заполнены»** — одна кнопка «Понятно» (`ScEditorDialog.dismiss`
     стал необязательным), текст «…описание, ингредиенты.»;
   - **67 юнит-тестов** зелёные (+`RecipePermissionTest`, новые в `RecipeCsvTest`/`RecipeMergeTest`/`RecipeDraftTest`).
-- Как было до этой сессии: `HEAD` = `origin/main` = `cf1f8d7`, 50 тестов, 30 рецептов в ассете.
-- **Коммит «База рецептов — сборка из таблицы, чекбокс и диалог граммовки»:**
-  - ассет `sc_base.csv` — **30 рецептов, 176 ингредиентов** (был один явный «Блины»);
-  - `RecipeCategories` += **«Напитки»**; «Энергочай» — в них;
-  - чекбокс получил свои токены: `CheckBoxSize`, `CheckBoxRadius`, `CheckBoxElevationRaised/Pressed`,
-    `ScCheckBoxIdle`; `ScPressSurface` — новые параметры `elevationRaised/elevationPressed`;
-  - `ScTextField`: `placeholderStyle` вместо `placeholderWeight`, подсказка рисуется самим полем;
-  - `AmountDialog`: «Введите новое количество:», поле `listPositions`, подсказка = старое число, белая плотность; `state` убран;
-  - редактор: `EditorFabExtraGap` / `EditorFabScrollGap` (264 dp) — запас снизу под FAB;
-  - `ScBaseAssetTest` переписан.
-- **Последний коммит:** «Recipe editing and copying, own text field, Russian comments, warning cleanup»
-  (`c463627`, запушен). Предыдущий — «Wix Madefor variable font, new text roles…» (`20e388d`) — с ним вошло:
+- **Ранее:** коммит «Recipe editing and copying, own text field, Russian comments, warning cleanup»
+  (`c463627`). До него — «Wix Madefor variable font, new text roles…» (`20e388d`):
   шрифт **Wix Madefor Display**, роли `RecipeTitle/ListPositions/Buttons/Main` (и `Heading` удалена), tracking,
   свои жирные иконки `sc_ic_*`, шапка «Рецепта» = «Рецепт» + карточка названия рецепта, описание Justify,
   плюсик в чекбоксе, `BackHandler`, `ScListItem` без subtitle/trailing, `ListItemPaddingV`, `ChipPaddingH` 15.
-- **В коммите «Правка/копия рецепта + чистка» (новый):**
+- **В коммите «Правка/копия рецепта + чистка»:**
   - `RecipeEditorKey(recipeId, copyOf)` — три режима; `RecipeDraft.from/copyOf`; `RecipeRepository.update`;
     `RecipeDetailScreen` — 4 иконки (редакт → копия → шаринг → удалить) + диалог копии; `sc_ic_copy.xml`;
     после сохранения — `[.., База, Рецепт]` (назад → база); `nameTaken` → «Такое название уже есть»;
@@ -818,6 +881,23 @@ Ripple в приложении выключен глобально (`LocalRipple
 
 ## История откатов (чтобы не наступить дважды)
 
+- **Прозрачная шапка + затухание по альфе (`TopBarFade`, `ScTopBarContainer`)** — пробовали всей сессией:
+  шапка `#D0D0D0` темнее фона, 40 dp градиента в прозрачность, растянутый список под шапку
+  (`Scaffold` без верхнего padding + спейсер `TopBarHeight`). Итог: **откатили**, шапка снова
+  стандартная `TopAppBar` с `surface` и тенью. Причины: (1) без разницы тонов затухание не видно,
+  (2) даже видимое — «не прикольно», отказались в пользу классики, (3) список под шапкой
+  требовал ручных отступов на каждом экране. Токены `TopBarFadeHeight` / `TopBarHeight` /
+  `TopBarMarginV` / `ScTopBarContainer` **удалены**.
+- **Шапка-карточка (`ScCard` вместо `TopAppBar`)** — пробовали на один заход: `ScCard` + `Row`
+  вместо M3-панели. Не понравилось (заголовок липнет к иконке навигации) — вернули `TopAppBar`.
+- **Скругление шапки со всех углов (как у карточки)** — пробовали `RoundedCornerShape(CardRadius)`
+  на всех углах: визуально не заработало (M3 `TopAppBar` рисует фон на всю ширину экрана,
+  углы не видны). Вернули `bottomStart/bottomEnd`; теперь там `CardRadius` = 8 dp.
+- **Своя системная панель навигации / толстые значки** — обсудили и отказались: своя панель
+  ломается на чужом устройстве (другая плотность, жесты, прошивка); толщина значков
+  не в нашей власти. Только цвет: `SystemBarStyle.light/dark`.
+- **Чипы категорий (`ScPressSurface` + `ScPressLabel`) на «Базе» и в редакторе** — заменены на строку
+  «Категория:» + `ScDialog` со списком; у `UnitField` в редакторе тот же приём — «выпадающий список».
 - **`dropShadow` / `innerShadow`** («анти-элевация» поля поиска, своя тень вместо платформенной) — не понравилось, откатили. Тени — только платформенный `Modifier.shadow`.
   (**Позже вернули `innerShadow` — но уже как «прорезанное окно» поля: `Modifier.innerShadow` стоит ПОСЛЕ `background`. И `innerShadow` есть только в Compose UI 1.13.1+; в 1.10.4 — только `dropShadow`.**)
 - **Запреты на выбор места выгрузки** (`isCsvDocument`, `ExportTarget` с `CloudDocumentAuthorities`) — пользователь: «надо сохранять куда угодно», убрано. Сейчас пишем без проверок, тихая перезапись работает всегда.
