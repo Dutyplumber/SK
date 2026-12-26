@@ -1,8 +1,11 @@
 package com.sc.app.ui.components
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -19,17 +22,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.res.painterResource
-import com.sc.app.R
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
+import com.sc.app.R
 import com.sc.app.ui.theme.ScDimens
-import com.sc.app.ui.theme.ScElevationRaised
+import com.sc.app.ui.theme.ScElevationTopBar
+import com.sc.app.ui.theme.ScShadowLayersTopBar
 import com.sc.app.ui.theme.ScText
 import com.sc.app.ui.theme.scPressArea
+import com.sc.app.ui.theme.scShadow
 
 /**
  * Общая шапка всех экранов: приподнятая, скруглённая снизу, с иконкой
@@ -52,6 +56,11 @@ import com.sc.app.ui.theme.scPressArea
  * [onNoteClick] делает приписку кнопкой. На «Базе рецептов» так устроен
  * переключатель авторских рецептов. Нажатие отдаётся без рипла, одной
  * просадкой текста ([scPressArea]) — как граммовка ингредиента.
+ *
+ * [content] — дополнительный блок внутри **той же** панели, под заголовком.
+ * На «Базе рецептов» там живут поиск и чипы категорий: `Scaffold` кладёт и
+ * их, и заголовок в одну область, поэтому тень отбрасывается от всей панели
+ * сразу, а не от одного её верха.
  */
 @Composable
 fun ScTopAppBar(
@@ -62,8 +71,32 @@ fun ScTopAppBar(
     noteIcon: Painter? = null,
     onNoteClick: (() -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
+    content: @Composable ColumnScope.() -> Unit = {},
 ) {
-    TopAppBar(
+    Column(
+        modifier = Modifier
+            // Тень — на всей панели: и заголовок, и добавленный [content]
+            // под ним. Скругление только снизу: панель прилегает к верху
+            // экрана. Радиус — как у карточек ([ScDimens.CardRadius]).
+            .scShadow(
+                elevation = ScElevationTopBar,
+                shape = RoundedCornerShape(
+                    bottomStart = ScDimens.CardRadius,
+                    bottomEnd = ScDimens.CardRadius,
+                ),
+                layers = ScShadowLayersTopBar,
+            )
+            // Заливка `surface` — тоже на всю панель, а не только на
+            // строку заголовка.
+            .background(
+                color = MaterialTheme.colorScheme.surface,
+                shape = RoundedCornerShape(
+                    bottomStart = ScDimens.CardRadius,
+                    bottomEnd = ScDimens.CardRadius,
+                ),
+            ),
+    ) {
+        TopAppBar(
         title = {
             // Выравнивание по базовой линии: приписка висит на той же
             // строке, что и заголовок, а не уезжает к его нижнему краю.
@@ -83,7 +116,7 @@ fun ScTopAppBar(
                 )
                 if (note != null) {
                     // Приписка — всё вместе (глиф и слово) одна кнопка:
-                    // тап по любой её части переклчатель.
+                    // тап по любой её части переключатель.
                     Row(
                         modifier = Modifier
                             .alignByBaseline()
@@ -141,15 +174,17 @@ fun ScTopAppBar(
         },
         actions = actions,
         colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = MaterialTheme.colorScheme.surface,
+            // Тон несёт `Column` под всей панелью — самой панели заливка не
+            // нужна, иначе она бы перекрыла собой слой.
+            containerColor = Color.Transparent,
             titleContentColor = MaterialTheme.colorScheme.onSurface,
         ),
-        modifier = Modifier.shadow(
-            elevation = ScElevationRaised,
-            shape = RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp),
-            clip = false,
-        ),
+        modifier = Modifier,
     )
+        // Добавленный блок (поиск, чипы) — внутри той же панели, на том же
+        // фоне и с той же тенью.
+        content()
+    }
 }
 
 /**
@@ -200,7 +235,7 @@ fun ScTopBarAction(
 }
 
 /**
- * То же, что [scPressArea], но только когда кнопка есть: `null` в параметра
+ * То же, что [scPressArea], но только когда кнопка есть: `null` в параметре
  * означал бы нежащуюся приписку, а не отдельный вид нажатия.
  */
 @Composable

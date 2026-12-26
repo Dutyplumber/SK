@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -23,6 +22,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import com.sc.app.R
+import com.sc.app.ui.components.ScStamp
 import com.sc.app.ui.theme.ScCard
 import com.sc.app.ui.theme.ScDimens
 import com.sc.app.ui.theme.ScPressSurface
@@ -32,15 +32,15 @@ import com.sc.app.ui.theme.ScTheme
 /**
  * «Старт» — первый экран, который открывает приложение.
  *
- * Одна большая карточка занимает почти весь экран (вокруг неё остаётся тонкая
- * полоска градиента, так что она всё ещё читается как приподнятый лист, как и
- * любая другая карточка). Внутри:
+ * Общей карточки-подложки нет: элементы лежат прямо на градиенте, как и на
+ * остальных экранах. На градиенте:
  *
  *  - логотип, крупный, вверху — [R.drawable.sclogosolid], сплошной вариант
- *    на белом фоне (в меню используется прозрачный);
+ *    на белом фоне (в меню используется прозрачный); у него своя карточка,
+ *    поэтому он один приподнят над фоном;
  *  - три кнопки чуть ниже вертикального центра: База рецептов, Рецепт,
  *    Опции;
- *  - штамп «ANVstudio.SmallyCook», приклеенный почти к нижнему краю карточки.
+ *  - штамп «ANVstudio.SmallyCook», приклеенный почти к нижнему краю экрана.
  *
  * Здесь никто не знает, куда ведут кнопки: приложение передаёт три колбэка,
  * поэтому экран остаётся доступным в превью, а навигация живёт в `App`.
@@ -57,88 +57,73 @@ fun StartScreen(
     onRecipeClick: () -> Unit = {},
     onOptionsClick: () -> Unit = {},
 ) {
-    // Здесь карточка и есть страница, поэтому вокруг неё остаётся небольшой
-    // бортик градиента. Системные панели добавляются отступом снаружи карточки:
-    // сам лист идёт от края до края, и только его контент убран от панелей.
+    // Карточки-подложки на старте нет: элементы лежат прямо на градиенте,
+    // как и на всех остальных экранах. Системные панели отступаются у самой
+    // колонки: фон идёт от края до края, контент убран от панелей.
     Column(
         modifier = modifier
             .fillMaxSize()
             .statusBarsPadding()
             .navigationBarsPadding()
-            .padding(ScDimens.StartCardPadding),
+            .padding(horizontal = ScDimens.ScreenPadding),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        ScCard(modifier = Modifier.fillMaxSize()) {
-            Column(
+        // У логотипа своя карточка: картинка лежит на отдельном приподнятом
+        // листе, будто карточка рецепта на столе. Картинка заполняет карточку
+        // от края до края и обрезается по тому же радиусу, поэтому серой
+        // рамки вокруг не видно: карточка — ровно размер логотипа.
+        Spacer(Modifier.height(ScDimens.StartLogoTop))
+        ScCard(
+            modifier = Modifier.size(ScDimens.StartLogoSize),
+            // Поверх карточки — картинка логотипа на всю площадь,
+            // поэтому фаска не нужна: она всё равно исчезла бы под ней.
+            bevel = false,
+        ) {
+            Image(
+                painter = painterResource(R.drawable.sclogosolid),
+                contentDescription = "Смоля кухня",
+                contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                // У логотипа своя карточка: картинка лежит на отдельном
-                // приподнятом листе, будто карточка рецепта на столе. Картинка
-                // заполняет карточку от края до края и обрезается по тому же
-                // радиусу, поэтому серой рамки вокруг не видно: карточка —
-                // ровно размер логотипа.
-                Spacer(Modifier.height(ScDimens.StartLogoTop))
-                ScCard(
-                    modifier = Modifier.size(ScDimens.StartLogoSize),
-                    // Поверх карточки — картинка логотипа на всю площадь,
-                    // поэтому фаска не нужна: она всё равно исчезла бы под ней.
-                    bevel = false,
-                ) {
-                    Image(
-                        painter = painterResource(R.drawable.sclogosolid),
-                        contentDescription = "Смоля кухня",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
-
-                // Кнопки стоят прямо под карточкой логотипа, чуть выше
-                // середины экрана, а вес под ними подталкивает их вверх,
-                // а не даёт сползти к подвалу.
-                Spacer(Modifier.height(ScDimens.StartButtonsTop))
-
-                StartButton(
-                    label = "База рецептов",
-                    onClick = onRecipeBaseClick,
-                )
-                Spacer(Modifier.height(ScDimens.StartButtonGap))
-                StartButton(
-                    // Название последнего рецепта и есть подпись; если рецепта ещё
-                    // нет, сама кнопка говорит «Рецепт не выбран» и ничего не
-                    // делает — открывать нечего и идти некуда.
-                    label = lastRecipeTitle ?: "Рецепт не выбран",
-                    onClick = onRecipeClick,
-                    enabled = lastRecipeTitle != null,
-                    // Название может быть длинным: на кнопке помещаются две
-                    // строки, остальное обрезается многоточием.
-                    maxLines = ScDimens.START_RECIPE_LABEL_MAX_LINES,
-                )
-                Spacer(Modifier.height(ScDimens.StartButtonGap))
-                StartButton(
-                    label = "Опции",
-                    onClick = onOptionsClick,
-                )
-
-                Spacer(Modifier.weight(1f))
-
-                Spacer(Modifier.height(ScDimens.StartFooterGap))
-
-                // Штамп: мелкий шрифт у самого низа карточки, на несколько dp выше
-                // её края. Фиксированный нижний отступ не даёт ему вытолкнуться
-                // наружу: колонка точно равна высоте карточки, а тень нажатия
-                // у кнопок выше в верстку не входит.
-                Text(
-                    text = "ANVstudio.SmallyCook",
-                    style = ScText.caption,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = ScDimens.StartFooterPadding),
-                )
-                Spacer(Modifier.height(ScDimens.StartFooterBottom))
-            }
+            )
         }
+
+        // Кнопки стоят прямо под карточкой логотипа, чуть выше
+        // середины экрана, а вес под ними подталкивает их вверх,
+        // а не даёт сползти к подвалу.
+        Spacer(Modifier.height(ScDimens.StartButtonsTop))
+
+        StartButton(
+            label = "База рецептов",
+            onClick = onRecipeBaseClick,
+        )
+        Spacer(Modifier.height(ScDimens.StartButtonGap))
+        StartButton(
+            // Название последнего рецепта и есть подпись; если рецепта ещё
+            // нет, сама кнопка говорит «Рецепт не выбран» и ничего не
+            // делает — открывать нечего и идти некуда.
+            label = lastRecipeTitle ?: "Рецепт не выбран",
+            onClick = onRecipeClick,
+            enabled = lastRecipeTitle != null,
+            // Название может быть длинным: на кнопке помещаются две
+            // строки, остальное обрезается многоточием.
+            maxLines = ScDimens.START_RECIPE_LABEL_MAX_LINES,
+        )
+        Spacer(Modifier.height(ScDimens.StartButtonGap))
+        StartButton(
+            label = "Опции",
+            onClick = onOptionsClick,
+        )
+
+        Spacer(Modifier.weight(1f))
+
+        Spacer(Modifier.height(ScDimens.StartFooterGap))
+
+        // Штамп: у самого низа экрана, почти касаясь системной панели.
+        // Сам вид надписи — в [ScStamp], общий со шторкой меню.
+        ScStamp(
+            modifier = Modifier.padding(bottom = ScDimens.StartFooterPadding),
+        )
+        Spacer(Modifier.height(ScDimens.StartFooterBottom))
     }
 }
 

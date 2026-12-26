@@ -1,6 +1,5 @@
 package com.sc.app.ui.screens
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -14,7 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -25,10 +23,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import com.sc.app.R
 import com.sc.app.ui.components.DialogBody
@@ -45,18 +45,23 @@ import com.sc.app.ui.model.RecipeCategories
 import com.sc.app.ui.model.displayTitle
 import com.sc.app.ui.model.isAuthorRecipe
 import com.sc.app.ui.theme.ScDimens
+import com.sc.app.ui.theme.ScBevelDarkAlphaFab
+import com.sc.app.ui.theme.ScBevelLightAlphaFab
+import com.sc.app.ui.theme.ScBevelWidthFab
 import com.sc.app.ui.theme.ScFabContainer
 import com.sc.app.ui.theme.ScPressLabel
 import com.sc.app.ui.theme.ScPressSurface
 import com.sc.app.ui.theme.ScText
 import com.sc.app.ui.theme.ScTheme
+import com.sc.app.ui.theme.scPressArea
 
 /**
  * «База рецептов» — главный экран приложения.
  *
- * Раскладка: приподнятая шапка с гамбургером, поле поиска, горизонтальный ряд
- * чипов категорий и список рецептов. Список фильтруют и текст запроса,
- * и категория, и переключатель авторских рецептов в шапке.
+ * Раскладка: одна приподнятая панель наверху — заголовок с гамбургером,
+ * переключателем ASM и справкой, поиск и строка выбора категории;
+ * ниже — список рецептов. Список фильтруют и текст запроса, и категория,
+ * и переключатель авторских рецептов.
  *
  * [recipes] — загруженная база (см. `RecipeRepository`): сам экран ничего не
  * знает о хранилище, поэтому и превью, и экран остаются честными.
@@ -127,7 +132,41 @@ fun RecipeBaseScreen(
                         onClick = { helpOpen = true },
                     )
                 },
-            )
+            ) {
+                // Поиск и чипы — внутри той же панели, что и заголовок:
+                // одна шапка на весь верх экрана, и тень отбрасывает она
+                // (на список выдачи), а не отдельный элемент.
+                Spacer(Modifier.height(ScDimens.TopGap))
+
+                // Поиск — «поиск по вводу»
+                ScTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    // Набранный текст использует роль названия строки — на
+                    // ступень крупнее плейсхолдера, чтобы введённое читалось
+                    // первым.
+                    textStyle = ScText.listPositions,
+                    placeholder = "название или категория",
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = ScDimens.ScreenPadding),
+                )
+
+                Spacer(Modifier.height(ScDimens.SectionGap))
+
+                // Категория — строка вместо ряда чипов: подпись «Категория:»
+                // и выбранное значение, по тапу которого открывается список.
+                CategorySelectRow(
+                    category = category,
+                    categories = categories,
+                    onSelect = { category = it },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = ScDimens.ScreenPadding),
+                )
+
+                Spacer(Modifier.height(ScDimens.SectionGap))
+            }
         },
         floatingActionButton = {
             // «Новый рецепт» — плавающая кирпичная кнопка, как «Сброс» на
@@ -138,51 +177,9 @@ fun RecipeBaseScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                // Поиск и чипы уехали в шапку, здесь остался только список.
                 .padding(padding),
         ) {
-            Spacer(Modifier.height(ScDimens.TopGap))
-
-            // Поиск — «поиск по вводу»
-            ScTextField(
-                value = query,
-                onValueChange = { query = it },
-                // Набранный текст использует роль названия строки — на ступень
-                // крупнее плейсхолдера, чтобы введённое читалось первым.
-                textStyle = ScText.listPositions,
-                placeholder = "название или категория",
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = ScDimens.ScreenPadding),
-            )
-
-            Spacer(Modifier.height(ScDimens.SectionGap))
-
-            // Категории — «поиск по категориям».
-            // Ряд скроллится от края до края, поэтому ему нужен свой отступ
-            // слева: скроллящийся контейнер игнорирует горизонтальный padding
-            // Column, и без этого первый чип срезался бы краем экрана.
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = ScDimens.ScreenPadding),
-                horizontalArrangement = Arrangement.spacedBy(ScDimens.ItemGap),
-            ) {
-                categories.forEach { name ->
-                    // То же поведение нажатия, что у всех поверхностей в приложении:
-                    // тень проседает, заливка белеет, без рипла.
-                    // Выбранный чип белый по той же причине.
-                    ScPressSurface(
-                        selected = name == category,
-                        onClick = { category = name },
-                    ) {
-                        ScPressLabel(name)
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(ScDimens.SectionGap))
-
             if (visible.isEmpty()) {
                 Text(
                     text = "Ничего не найдено",
@@ -240,17 +237,92 @@ fun RecipeBaseScreen(
 /**
  * Текст справки по экрану «База рецептов».
  *
- * Объясняет ровно то, что видно на экране, и ничего лишнего: поиск, чипы
- * категорий, переключатель авторских рецептов и плавающая кнопка нового
+ * Объясняет ровно то, что видно на экране, и ничего лишнего: поиск,
+ * выбор категории, переключатель авторских рецептов и плавающая кнопка нового
  * рецепта. Каждый абзац — с новой строки: диалог читается без оформления.
  */
 private const val BASE_HELP =
     "Поиск ищет по названию рецепта и по категории. Вводите и увидите. :)\n\n" +
+        "Ниже поиска — строка «Категория:». Нажмите на неё и выберите нужный " +
+        "раздел — база покажет только его рецепты. Назад — на «Все».\n\n" +
         "В шапке после «База рецептов» стоит «плюс ASM». " +
         "Сам значок - это переключатель. " +
         "Нажимайте на него и меняйте с плюса на минус. " +
         "Если стоит плюс, то в базе будут видны авторские рецепты с пометкой (asm).\n\n" +
         "Кирпичная кнопка внизу — новый рецепт."
+
+/**
+ * Строка выбора категории: подпись «Категория:» и выбранное значение,
+ * по тапу — список всех категорий.
+ *
+ * Заменила ряд чипов: чипы горизонтально скроллились и съедали всю
+ * ширину панели, а категория — одна из семи опций. Строка компактнее и
+ * всегда видна целиком.
+ *
+ * Как устроено нажатие: тап по **всей** строке (и подписи, и значения)
+ * раскрывает диалог со списком, где выбранная категория подсвечена
+ * `selected` у [ScPressSurface].
+ */
+@Composable
+private fun CategorySelectRow(
+    category: String,
+    categories: List<String>,
+    onSelect: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var open by remember { mutableStateOf(value = false) }
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            // Лёгкая просадка нажатия — та же семантика, что у карточек:
+            // без ряби, только фон нажатия.
+            .scPressArea { open = true },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = "Категория:",
+            style = ScText.listPositions,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.width(ScDimens.ItemGap))
+        Text(
+            text = category,
+            style = ScText.listPositions,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+    }
+
+    if (open) {
+        ScDialog(onDismissRequest = { open = false }) {
+            DialogText("Категория", style = DialogTitle)
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(ScDimens.DialogButtonGap),
+            ) {
+                categories.forEach { name ->
+                    ScPressSurface(
+                        modifier = Modifier.fillMaxWidth(),
+                        selected = name == category,
+                        contentPadding = PaddingValues(
+                            horizontal = ScDimens.DialogButtonPaddingH,
+                            vertical = ScDimens.DialogButtonPaddingV,
+                        ),
+                        onClick = {
+                            open = false
+                            onSelect(name)
+                        },
+                    ) {
+                        ScPressLabel(name)
+                    }
+                }
+            }
+        }
+    }
+}
 
 /**
  * «Новый рецепт» — круглая плавающая кнопка внизу списка.
@@ -265,6 +337,11 @@ private fun AddRecipeFab(onClick: () -> Unit) {
         shape = CircleShape,
         onClick = onClick,
         containerColor = ScFabContainer,
+        // Фаска кирпичной кнопки: светлая грань приглушена, тёмная усилена —
+        // на насыщенной заливке обычная белая давала бы яркий нимб.
+        bevelLightAlpha = ScBevelLightAlphaFab,
+        bevelDarkAlpha = ScBevelDarkAlphaFab,
+        bevelWidth = ScBevelWidthFab,
         contentPadding = PaddingValues(ScDimens.FabPadding),
     ) {
         Icon(

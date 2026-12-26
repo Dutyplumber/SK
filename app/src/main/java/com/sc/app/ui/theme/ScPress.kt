@@ -71,6 +71,9 @@ fun ScPressSurface(
     elevationRaised: Dp = ScElevationRaised,
     elevationPressed: Dp = ScElevationPressed,
     bevel: Boolean = true,
+    bevelLightAlpha: Float = ScBevelLightAlpha,
+    bevelDarkAlpha: Float = ScBevelDarkAlpha,
+    bevelWidth: Dp = ScBevelWidth,
     onClick: () -> Unit,
     content: @Composable () -> Unit,
 ) {
@@ -92,7 +95,18 @@ fun ScPressSurface(
             // Бевел — ПОСЛЕ фона, как у карточки: та же выпуклая фаска
             // у чипов, кнопок, FAB и чекбоксов. Отключают точечно там, где
             // поверхность — голая плашка маленького размера (чекбокс).
-            .then(if (bevel) Modifier.scBevel(shape) else Modifier)
+            .then(
+                if (bevel) {
+                    Modifier.scBevel(
+                        shape = shape,
+                        lightAlpha = bevelLightAlpha,
+                        darkAlpha = bevelDarkAlpha,
+                        width = bevelWidth,
+                    )
+                } else {
+                    Modifier
+                },
+            )
             .clickable(
                 interactionSource = interactionSource,
                 // Без ряби: нажатие выражается высотой + заливкой.

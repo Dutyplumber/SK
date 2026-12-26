@@ -2,7 +2,6 @@ package com.sc.app.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -47,12 +46,16 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.tooling.preview.Preview
 import com.sc.app.R
+import com.sc.app.ui.components.DialogText
+import com.sc.app.ui.components.DialogTitle
 import com.sc.app.ui.components.ImplicitBlurOnImeHide
+import com.sc.app.ui.components.ScDialog
 import com.sc.app.ui.components.ScTextField
 import com.sc.app.ui.components.ScTopAppBar
 import com.sc.app.ui.components.rememberImeBottomPx
@@ -65,6 +68,9 @@ import com.sc.app.ui.model.RecipeCategories
 import com.sc.app.ui.model.RecipeDraft
 import com.sc.app.ui.model.RecipeUnits
 import com.sc.app.ui.model.filterAmountInput
+import com.sc.app.ui.theme.ScBevelDarkAlphaFab
+import com.sc.app.ui.theme.ScBevelLightAlphaFab
+import com.sc.app.ui.theme.ScBevelWidthFab
 import com.sc.app.ui.theme.ScCard
 import com.sc.app.ui.theme.ScDimens
 import com.sc.app.ui.theme.ScFabContainer
@@ -261,33 +267,17 @@ fun RecipeEditorScreen(
 
             Spacer(Modifier.height(ScDimens.SectionGap))
 
-            // Категория — ряд чипов в точности как на «Базе рецептов»:
-            // скролл тянется во всю ширину до краёв экрана (поэтому
-            // инсет у него свой, а не от Column), иначе чипы при
-            // прокрутке упираются в границу, а не в сам край экрана.
-            Row(
+            // Категория — одна карточка с подписью «Категория:» и
+            // выбранным значением: тот же вид, что на «Базе рецептов»,
+            // только там строка живёт в панели, а здесь — отдельной карточкой
+            // между названием и ингредиентами.
+            EditorCategoryCard(
+                category = draft.category,
+                onSelect = { draft = draft.copy(category = it) },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
                     .padding(horizontal = ScDimens.ScreenPadding),
-                horizontalArrangement = Arrangement.spacedBy(ScDimens.ItemGap),
-            ) {
-                RecipeCategories.forEach { name ->
-                    ScPressSurface(
-                        selected = name == draft.category,
-                        onClick = {
-                            // Повторный тап по выбранному чипу снимает
-                            // выбор: категория необязательна, пока
-                            // рецепт не сохраняется.
-                            draft = draft.copy(
-                                category = if (draft.category == name) null else name,
-                            )
-                        },
-                    ) {
-                        ScPressLabel(name)
-                    }
-                }
-            }
+            )
 
             Spacer(Modifier.height(ScDimens.SectionGap))
 
@@ -464,6 +454,89 @@ fun RecipeEditorScreen(
             confirm = "Понятно" to { onNameTakenShown() },
             dismiss = "Закрыть" to { onNameTakenShown() },
         )
+    }
+}
+
+/**
+ * Категория рецепта в редакторе: отдельная карточка с подписью
+ * «Категория:» и выбранным значением, по тапу — список всех категорий.
+ *
+ * Раньше здесь был ряд чипов, как на «Базе рецептов» до тех пор, пока и там
+ * не появилась такая строка: одна форма на оба экрана — вид знакомый.
+ *
+ * Пока категория не выбрана, вместо значения стоит плейсхолдер «Не выбрана»
+ * серым — по тапу открывается тот же список, выбора нет только до сохранения.
+ */
+@Composable
+private fun EditorCategoryCard(
+    category: String?,
+    onSelect: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var open by remember { mutableStateOf(value = false) }
+
+    ScCard(
+        modifier = modifier,
+        // Нажатие — на всю карточку, как у любого нажимаемого элемента
+        // приложения: тень проседает, заливка белеет, без ряби.
+        onClick = { open = true },
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    horizontal = ScDimens.CardPaddingH,
+                    vertical = ScDimens.CardPaddingV,
+                ),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "Категория:",
+                style = ScText.listPositions,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.width(ScDimens.ItemGap))
+            Text(
+                text = category ?: "Не выбрана",
+                style = ScText.listPositions,
+                // Выбранное значение — чёрное, плейсхолдер — серый.
+                color = if (category != null) {
+                    MaterialTheme.colorScheme.onSurface
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+
+    if (open) {
+        ScDialog(onDismissRequest = { open = false }) {
+            DialogText("Категория", style = DialogTitle)
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(ScDimens.DialogButtonGap),
+            ) {
+                RecipeCategories.forEach { name ->
+                    ScPressSurface(
+                        modifier = Modifier.fillMaxWidth(),
+                        selected = name == category,
+                        contentPadding = PaddingValues(
+                            horizontal = ScDimens.DialogButtonPaddingH,
+                            vertical = ScDimens.DialogButtonPaddingV,
+                        ),
+                        onClick = {
+                            open = false
+                            onSelect(name)
+                        },
+                    ) {
+                        ScPressLabel(name)
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -686,6 +759,11 @@ private fun SaveFab(onClick: () -> Unit) {
         shape = CircleShape,
         onClick = onClick,
         containerColor = ScFabContainer,
+        // Фаска кирпичной кнопки: светлая грань приглушена, тёмная усилена —
+        // на насыщенной заливке обычная белая давала бы яркий нимб.
+        bevelLightAlpha = ScBevelLightAlphaFab,
+        bevelDarkAlpha = ScBevelDarkAlphaFab,
+        bevelWidth = ScBevelWidthFab,
         contentPadding = PaddingValues(ScDimens.FabPadding),
     ) {
         Icon(
@@ -707,6 +785,11 @@ private fun AddIngredientFab(onClick: () -> Unit) {
         shape = CircleShape,
         onClick = onClick,
         containerColor = ScFabContainer,
+        // Фаска кирпичной кнопки: светлая грань приглушена, тёмная усилена —
+        // на насыщенной заливке обычная белая давала бы яркий нимб.
+        bevelLightAlpha = ScBevelLightAlphaFab,
+        bevelDarkAlpha = ScBevelDarkAlphaFab,
+        bevelWidth = ScBevelWidthFab,
         contentPadding = PaddingValues(ScDimens.FabPadding),
     ) {
         Icon(

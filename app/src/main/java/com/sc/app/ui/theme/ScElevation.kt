@@ -36,6 +36,27 @@ val ScElevationRaised: Dp = 16.dp
 val ScElevationPressed: Dp = 6.dp
 
 /**
+ * Высота тени **шапки** экрана — своя, не [ScElevationRaised].
+ *
+ * Шапка — не карточка: она широкая и висит над содержимым постоянно, поэтому
+ * та же тень в 16 dp читается слабее, чем у карточки того же размера. Крути
+ * здесь, чтобы подобрать «насколько она возвышается»: больше — сильнее
+ * отрыв от фона, меньше — шапка прижата сильнее.
+ *
+ * Остальные карточки (и нажатые, и покоящиеся) от этой величины не зависят.
+ */
+val ScElevationTopBar: Dp = 8.dp
+
+/**
+ * Сколько раз тень **шапки** кладётся друг на друга (стопка слоёв).
+ *
+ * Альфа уже на максимуме (`1f`), поэтому «ещё гуще» меняется только
+ * стопкой: каждый следующий слой тени ложится поверх предыдущего, и край у
+ * шапки темнеет. 1 — обычная тень, 2–3 — заметно гуще.
+ */
+const val ScShadowLayersTopBar: Int = 3
+
+/**
  * Толщина и яркость фасок (бевела) — см. [scBevel].
  *
  * Сначала на карточках выдачи (`ScListItem`), потом — при желании — на всём,
@@ -50,6 +71,27 @@ const val ScBevelLightAlpha: Float = 0.5f
 const val ScBevelDarkAlpha: Float = 0.1f
 
 /**
+ * Фаска для **кирпичных** поверхностей (FAB): светлая грань глуше, тёмная —
+ * сильнее.
+ *
+ * На серой карточке белый с `0.5f` даёт мягкий блик, а на насыщенной кирпичной
+ * заливке (`ScFabContainer`) — яркий нимб вокруг кнопки. Поэтому на кирпиче
+ * светлую грань приглушают, а тёмную — поднимают: объём остаётся, обводка
+ * перестаёт бросаться в глаза.
+ */
+const val ScBevelLightAlphaFab: Float = 0.5f
+const val ScBevelDarkAlphaFab: Float = 0.5f
+
+/**
+ * Толщина фаски **кирпичных** поверхностей (FAB) — своя, не [ScBevelWidth].
+ *
+ * Кнопка маленькая и круглая, поэтому грань на ней читается иначе, чем на
+ * широкой карточке: три dp на диаметре 60 dp — это уже половина радиуса, и
+ * обводка лезет в глаза. Здесь — тоньше.
+ */
+val ScBevelWidthFab: Dp = 4.dp
+
+/**
  * С какого места (доля стороны) тёмная грань начинает набирать силу.
  *
  * 0.5 — градиент идёт с середины к краю; если стык со светлой гранью всё ещё
@@ -58,17 +100,61 @@ const val ScBevelDarkAlpha: Float = 0.1f
 const val ScBevelGradientStart: Float = 0.45f
 
 /**
+ * Плотность (густота) тени приложения — альфа чёрного, из которого она
+ * рисуется. Крутит **насыщенность** тени, тогда как `elevation` — её **ширину**.
+ *
+ * 1f — тень обычная (так было всё время); меньше — светлее/прозрачнее,
+ * больше — гуще и темнее.
+ *
+ * Подставляется в оба теневых цвета (`ambientColor` + `spotColor`): у тени
+ * две составляющие, и менять одну без другой — значит половину эффекта не
+ * получить.
+ */
+const val ScShadowAlpha: Float = 1f
+
+/**
  * Тень приложения: платформенная тень высоты, один вызов на все приподнятые
  * поверхности, чтобы все они отбрасывали одну и ту же.
  *
- * Цвет отдаётся системе (она всё равно рисует тень высоты чёрной);
- * единственная ручка — сама высота.
+ * [elevation] — ширина (размах) тени: чем больше, тем дальше она расходится.
+ * [alpha] — плотность: чем ближе к 1, тем тень темнее.
+ *
+ * Не вызывай `Modifier.shadow` напрямую: через эту обёртку плотность тени
+ * одна на весь экран.
  */
-fun Modifier.scShadow(elevation: Dp, shape: Shape): Modifier = shadow(
-    elevation = elevation,
-    shape = shape,
-    clip = false,
-)
+fun Modifier.scShadow(
+    elevation: Dp,
+    shape: Shape,
+    alpha: Float = ScShadowAlpha,
+    layers: Int = 1,
+): Modifier {
+    // У платформенной тени две составляющие: ambient (рассеянная, вокруг
+    // всего контура) и spot (направленная, вниз). Красим оба — иначе
+    // половина тени осталась бы нейтральной.
+    val tint = Color.Black.copy(alpha = alpha)
+    // Альфа выше 1f не бывает, поэтому «ещё гуще» делается стопкой: каждый
+    // следующий слой `shadow` накладывается поверх предыдущего и даёт более
+    // тёмный край (как несколько полупрозрачных слоёв).
+    return if (layers <= 1) {
+        shadow(
+            elevation = elevation,
+            shape = shape,
+            clip = false,
+            ambientColor = tint,
+            spotColor = tint,
+        )
+    } else {
+        (0 until layers).fold(this) { acc, _ ->
+            acc.shadow(
+                elevation = elevation,
+                shape = shape,
+                clip = false,
+                ambientColor = tint,
+                spotColor = tint,
+            )
+        }
+    }
+}
 
 /**
  * Выпуклый бевел (фаска) по контуру карточки: карточка кажется чуть
@@ -88,15 +174,25 @@ fun Modifier.scShadow(elevation: Dp, shape: Shape): Modifier = shadow(
  * Светлая обводка идёт по **всему** контуру, тёмная — только по нижней и
  * правой кромке. Граница между ними **не резкая**: тёмная гранить рисуется
  * градиентом, который в верхней половине (левой) прозрачен и только к низу
- * (праву) набирает [ScBevelDarkAlpha] — стыка «ступенькой» по середине нет.
+ * (праву) набирает [darkAlpha].
+ *
+ * [lightAlpha] и [darkAlpha] — сила светлой и тёмной граней. По умолчанию —
+ * общие токены [ScBevelLightAlpha] и [ScBevelDarkAlpha]. Переопределять стоит
+ * точечно: на насыщенной заливке (кирпичные FAB) белая грань становится
+ * ярким нимбом, поэтому там её глушат и поднимают тёмную.
  */
-fun Modifier.scBevel(shape: Shape): Modifier = this.drawBehind {
+fun Modifier.scBevel(
+    shape: Shape,
+    lightAlpha: Float = ScBevelLightAlpha,
+    darkAlpha: Float = ScBevelDarkAlpha,
+    width: Dp = ScBevelWidth,
+): Modifier = this.drawBehind {
     val outline = shape.createOutline(size, layoutDirection, this)
-    val stroke = ScBevelWidth.toPx()
+    val stroke = width.toPx()
     // Светлая грань — по всему контуру (блик сверху и слева, чуть по краям).
     drawOutline(
         outline = outline,
-        color = Color.White.copy(alpha = ScBevelLightAlpha),
+        color = Color.White.copy(alpha = lightAlpha),
         style = Stroke(width = stroke),
     )
     // Тёмная грань — градиентом: прозрачно в верхней/левой половине,
@@ -104,7 +200,7 @@ fun Modifier.scBevel(shape: Shape): Modifier = this.drawBehind {
     drawOutline(
         outline = outline,
         brush = Brush.verticalGradient(
-            colors = listOf(Color.Transparent, Color.Black.copy(alpha = ScBevelDarkAlpha)),
+            colors = listOf(Color.Transparent, Color.Black.copy(alpha = darkAlpha)),
             startY = size.height * ScBevelGradientStart,
             endY = size.height,
         ),
@@ -113,7 +209,7 @@ fun Modifier.scBevel(shape: Shape): Modifier = this.drawBehind {
     drawOutline(
         outline = outline,
         brush = Brush.horizontalGradient(
-            colors = listOf(Color.Transparent, Color.Black.copy(alpha = ScBevelDarkAlpha)),
+            colors = listOf(Color.Transparent, Color.Black.copy(alpha = darkAlpha)),
             startX = size.width * ScBevelGradientStart,
             endX = size.width,
         ),

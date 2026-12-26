@@ -63,6 +63,9 @@ import com.sc.app.ui.model.displayTitle
 import com.sc.app.ui.model.filterAmountInput
 import com.sc.app.ui.model.formatAmount
 import com.sc.app.ui.model.scaleFactorFor
+import com.sc.app.ui.theme.ScBevelDarkAlphaFab
+import com.sc.app.ui.theme.ScBevelLightAlphaFab
+import com.sc.app.ui.theme.ScBevelWidthFab
 import com.sc.app.ui.theme.ScCard
 import com.sc.app.ui.theme.ScCheckBoxIdle
 import com.sc.app.ui.theme.ScDimens
@@ -398,6 +401,11 @@ private fun ResetFab(onClick: () -> Unit) {
         shape = CircleShape,
         onClick = onClick,
         containerColor = ScFabContainer,
+        // Фаска кирпичной кнопки: светлая грань приглушена, тёмная усилена —
+        // на насыщенной заливке обычная белая давала бы яркий нимб.
+        bevelLightAlpha = ScBevelLightAlphaFab,
+        bevelDarkAlpha = ScBevelDarkAlphaFab,
+        bevelWidth = ScBevelWidthFab,
         contentPadding = PaddingValues(ScDimens.FabPadding),
     ) {
         Icon(

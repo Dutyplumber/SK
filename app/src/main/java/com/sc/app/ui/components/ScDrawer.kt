@@ -40,7 +40,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
 import com.sc.app.ui.screens.OptionsKey
@@ -231,20 +230,12 @@ fun ScNavigationDrawer(
                     }
                 }
 
-                // Подпись стоит в самом низу шторки — та же мелкая строка, что и
-                // на стартовом экране. Межстрочный интервал сжат до размера шрифта
-                // (только здесь): строка роли caption с множителем 1.4 оставляет
-                // ~3 dp пустого шага под глифами, а выглядит как куда больший
-                // отступ, чем говорит токен.
-                val caption = ScText.caption
-                Text(
-                    text = "ANVstudio.SmallyCook",
-                    style = caption.copy(lineHeight = caption.fontSize),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
+                // Подпись стоит в самом низу шторки — тот же [ScStamp], что и
+                // на стартовом экране: начертание и межстрочный интервал у
+                // штампа свои, и выглядят они в обоих местах одинаково.
+                ScStamp(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
                         .padding(bottom = ScDimens.StartFooterPadding),
                 )
             }
