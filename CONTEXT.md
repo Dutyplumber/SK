@@ -104,8 +104,6 @@ app/src/main/java/com/sc/app/
     │   ├── ScTextField.kt    — своё поле ввода (BasicTextField + decorationBox): высота `FieldHeight`,
     │   │                       плейсхолдер `ScPlaceholder` (скрыт в фокусе), `ScKeyboardOptions`,
     │   │                       `placeholderStyle`, внутренняя тень (`innerShadow`)
-    │   └── ScSnackbar.kt     — общий снекбар (один на все экраны): `ScCard` с белой
-    │                           заливкой `ScSnackbarContainer` (`#FFFFFF`), `ScText.main`
     ├── ScAutoScroll.kt     — scBringCursorIntoView, scBringIntoViewOnFocus, rememberImeVisible/BottomPx,
     │                           ImplicitBlurOnImeHide
     ├── model/
@@ -161,7 +159,6 @@ app/src/main/java/com/sc/app/
 | **`ScPressedPeach`** (единственный акцент — молочный кирпич) | **`#E7D8D2`** |
 | `ScPressedContainer` | синоним `ScPressedPeach` — заливка нажатой/выбранной поверхности |
 | **`ScCheckBoxIdle`** (пустой чекбокс) | **`#F2F2F2`** — свой тон, чуть светлее `surface` |
-| **`ScSnackbarContainer`** (снекбар) | **`#FFFFFF`** — чисто белый, чтобы сообщение было видно сразу |
 | **`ScFabContainer`** (круглая кнопка «Сброс», карандаш) | **`#B57A63`** — единственное цветное пятно в приложении |
 
 `ScPressedPeach` / `ScPressedContainer` (`#E7D8D2`) используется:
@@ -306,9 +303,10 @@ Ripple в приложении выключен глобально (`LocalRipple
 | Токен | Значение |
 |---|---|
 | `StartLogoSize` / `StartLogoTop` | 228 / 48 dp — логотип и воздух над ним |
-| `StartButtonsTop` | 104.dp — воздух между логотипом и первой кнопкой |
+| `StartTaglineTop` / `StartTaglineBottom` / `StartTaglineLineGap` | 32 / 44 / 2 dp — слова под логотипом (4 строки, `ScText.main`, `onSurfaceVariant`, по центру) |
 | `StartButtonGap` / `StartButtonPaddingV` | 10 / 16 dp — кнопки |
 | `StartFooterGap` / `StartFooterPadding` / `StartFooterBottom` | 12 / 4 / 4 dp — подпись «ANVstudio.SmallyCook» внизу экрана |
+| `StartStatsTop` / `StartStatsLineGap` | 28 / 2 dp — блок статистики авторской базы под кнопками |
 
 ### Системные панели — `MainActivity.kt`
 
@@ -381,14 +379,15 @@ enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
 - **`ScListItem(title, onClick, containerColor)`** — `ScCard` + `Row`, **только заголовок** (`ScText.listPositions`); `subtitle`/`trailing` и `SingleLineTitle` удалены; `maxLines = 2`, `overflow = Ellipsis`, отступ по вертикали — `ScDimens.ListItemPaddingV`.
 - **`ScTopAppBar(title, onMenuClick, onBackClick, note, noteIcon, onNoteClick, actions, content)`** — `Column` с тенью и фоном `surface` на **всей** панели: тень `ScElevationTopBar` (8 dp) в 3 слоя (`ScShadowLayersTopBar`), скругление снизу `CardRadius` (8 dp); внутри — M3 `TopAppBar` (свой тон снят: `Color.Transparent`) + слот `content` (`ColumnScope`). `content` — дополнительный блок под заголовком: на «Базе рецептов» там поиск и строка выбора категории, так что тень отбрасывает **вся** панель целиком.
   `onBackClick` заменяет гамбургер на стрелку (`sc_ic_arrow_back`), меню — `sc_ic_menu`; `note` — слово на той же базовой линии (`alignByBaseline()`), `ScText.screenTitle`; `noteIcon` — глиф перед словом (`TopBarNoteIconSize` 28 dp), `onNoteClick` делает пару «глиф + слово» кнопкой через `scPressArea`. Заголовок — одна строка с многоточием (`weight(1f, fill = false)`).
-- **`ScStamp(text = StampText, modifier)`** (`components/ScStamp.kt`) — штамп «ANVstudio.SmallyCook»: общий для «Старта» и шторки меню. `StampText` — константа; начертание обычное (`FontWeight.Normal`), цвет `ScStampInk` (`#E8E8E8` — едва заметный), `lineHeight = fontSize`, `maxLines = 1`, `fillMaxWidth()` + по центру.
+- **`ScStamp(text = stampText(), modifier)`** (`components/ScStamp.kt`) — штамп «ANVstudio.SmallyCook» + год: `StampText` — константа подписи; по умолчанию две строки (`maxLines = 2`): подпись и `2025–<текущий год>` (`stampText()` — год из `Calendar.getInstance()`, не меньше 2025 → когда год системы растёт, штамп следует за ним без пересборки). Начертание обычное (`FontWeight.Normal`), цвет `ScStampInk` (`#E8E8E8` — едва заметный), `lineHeight = fontSize`, `maxLines = 2`, `fillMaxWidth()` + по центру. Стоит на «Старте» и в подвале шторки меню.
 - **`ScTopBarAction(painter: Painter, contentDescription, onClick)`** — иконка-действие справа в шапке: голая иконка без подложки/тени/рипла (`Box` 48 dp с `clickable(indication = null)`, внутри `Icon(painter)` размером `TopBarIconSize` 22 dp), между иконками — `TopBarActionGap`. Принимает `Painter`, не `ImageVector` (с переходом на свои drawable).
 - **`ScPressSurface(modifier, shape, selected, enabled, containerColor, role, contentPadding, elevationRaised, elevationPressed, bevel, bevelLightAlpha, bevelDarkAlpha, bevelWidth, onClick, content)`** и **`ScPressLabel(text)`** — см. «Нажатие». Чипы, кнопки, FAB, диалоговые кнопки, чекбокс. `elevationRaised/elevationPressed` — по дефолту `ScElevationRaised/Pressed`, переопределяет чекбокс (`CheckBoxElevation*`). `bevel = true` по умолчанию; чекбокс — `bevel = false`. `bevelLightAlpha`/`bevelDarkAlpha`/`bevelWidth` — по дефолту общие `ScBevel*`, переопределяют кирпичные FAB (`ScBevel*Fab`).
-- **`ScSnackbar(data: SnackbarData)`** (`components/ScSnackbar.kt`) — единый снекбар приложения:
-  `ScCard(containerColor = ScSnackbarContainer)` — белая карточка с тенью и фаской,
-  `ScText.main`, `onSurface`; подключается в `SnackbarHost(state, snackbar = { ScSnackbar(it) })`.
-  Белый — чтобы сообщение было видно сразу, не всматриваясь (раньше был серый `surface`).
-  Один на все экраны: новые снеки делать только через него.
+- **`ScNoticeDialog(text, onClose)`** (`components/ScDialog.kt`) — единое уведомление приложения:
+  `ScDialog` с телом `DialogBody` и **одной кнопкой «OK»** (`ScPressSurface` full-width,
+  `DialogAction`/`DialogActionColor`); тап снаружи тоже закрывает. Пришло на смену снекбару
+  (`components/ScSnackbar.kt` и токен `ScSnackbarContainer` удалены): тот всплывал внизу
+  между кнопок и терялся, а сообщения о судьбе базы («База выгружена», «Ошибка файла…»)
+  человек ждёт. Все `report(...)` в `App.kt` показываются этим уведомлением.
 - **`scPressArea(onClick)`** — модификатор для текста внутри карточки (имя ингредиента, граммовка).
 - **`ScTextField(...)`** — своё поле ввода (см. «Поля ввода»). Заменил `OutlinedTextField` везде;
   `textFieldColors()` удалён (белое окно рисуется в decorationBox компонента).
@@ -412,17 +411,18 @@ enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
 - `Column` с пунктами имеет `padding(top = ScDimens.DrawerHeaderGap)` — воздух между шапкой и списком.
 - `ScDrawerEntries`: «Старт», «База рецептов», «Новый рецепт» (`under = RecipeBaseKey`), «Опции». Поле `hint` в `DrawerEntry` есть, но не показывается — вернуть подписи = `subtitle = entry.hint`.
 - **`DrawerEntry(key, label, hint, under: NavKey? = null)`** — `under` — экран, который кладётся под запись. Разделы (`under = null`) — `backStack.clear(); add(key)`; «Новый рецепт» — `clear(); add(RecipeBaseKey); add(RecipeEditorKey)` — «назад» ведёт на базу.
-- В самом низу листа — подпись `ANVstudio.SmallyCook` (`ScText.caption` с `lineHeight = fontSize`, `onSurfaceVariant`, по центру, `BottomCenter` в `Box(fillMaxSize)`, `StartFooterPadding`).
+- В самом низу листа — штамп [ScStamp] (две строки: `ANVstudio.SmallyCook` и `2025–<текущий год>`; `ScText.caption` с `lineHeight = fontSize`, `ScStampInk`, по центру, `BottomCenter` в `Box(fillMaxSize)`, `StartFooterPadding`).
   Внимание: `ModalDrawerSheet` кладёт content в `Column` без `fillMaxHeight` — `weight(1f)`/`fillMaxHeight`/высота от `screenHeightDp` не работают (спейсер схлопывается, подпись 0×0 или на ~40 dp выше низа), поэтому подпись прибита `Alignment.BottomCenter`.
 
 ### Навигация (`App.kt` + `screens/Destination.kt`)
 
 - `rememberNavBackStack(StartKey)` — стартовый экран «Старт»; `NavDisplay(...)` с `entryProvider`:
-  - `StartKey` → `StartDestination(lastRecipeTitle, onRecipeBaseClick, onRecipeClick, onOptionsClick)`:
-    «База рецептов» → `RecipeBaseKey`; **средняя кнопка → последний открытый рецепт**
-    (`RecipeDetailKey(lastRecipeId)`, id в DataStore, см. `lastRecipeId`), на кнопке — название
-    рецепта или «Рецепт не выбран» (тогда кнопка disabled); «Опции» → `OptionsKey`;
-    `backStack.clear()` — разделы «равны»;
+  - `StartKey` → `StartDestination(onRecipeBaseClick, onNewRecipeClick, onOptionsClick)`:
+    «База рецептов» → `RecipeBaseKey`; **средняя кнопка «Новый рецепт» → `openNewRecipe`:**
+    `clear(); add(RecipeBaseKey); add(RecipeEditorKey())` — как и пункт шторки с тем же именем,
+    редактор кладётся поверх базы, «назад» → база; **«Опции» на старте нет** (только в шторке);
+    `backStack.clear()` — разделы «равны»; третьим параметром — `stats: AuthorStats?`
+    (три состояния статистики авторской базы, см. «Старт»);
   - `RecipeBaseKey` → `RecipeBaseDestination(recipes, onMenuClick, onRecipeClick, onAddRecipeClick)` — «+» в шапке: `backStack.add(RecipeEditorKey())`
   - `RecipeEditorKey(recipeId: String? = null, copyOf: String? = null)` → `RecipeEditorDestination(...)`
     — три режима (новый / правка / копия, см. «Редактор»); `initialRecipe` и `copyOfRecipe`
@@ -514,9 +514,9 @@ enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
   Сейчас ограничений нет: пишем куда выбрали. Для настоящего CSV — сохранять в
   «Мои файлы» / внутреннюю память.
 - Сообщения в «Опциях»: `База выгружена` / `База загружена, новых: N, изменённых: M`
-  / `База не изменилась: N рецептов` (снекбар — общий `components/ScSnackbar`, белая карточка).
+  / `База не изменилась: N рецептов` — уведомление `ScNoticeDialog` (сообщение + «OK»).
   Компонент `DatabaseStatus(id: Long, message: String)` — id растёт, чтобы одинаковый
-  текст показывался каждый раз.
+  текст показывался каждый раз; гасится по `onDatabaseStatusShown(id)` (кнопка «OK»).
 - Подпись под кнопками: `Посл. сохр.: dd.MM.yyyy HH:mm` (`ScText.main`).
 
 ## Экраны
@@ -528,17 +528,34 @@ enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
   у самой `Column`, выравнивание `CenterHorizontally`). См. «История откатов».
 - Сверху **карточка логотипа** (`ScCard` размером `StartLogoSize` = 228 dp; логотип
   `sclogosolid` заливает её полностью и обрезан тем же радиусом, `ContentScale.Crop`),
-  над ней `StartLogoTop` = 48 dp, под ней `StartButtonsTop` = 104 dp;
-- три `ScPressSurface`-кнопки шириной `StartButtonMaxWidth` = 280 dp по центру:
-  «База рецептов», «Рецепт», «Опции», текст `ScText.listPositions` (как название рецепта в выдаче);
-- в самом низу — подпись `ANVstudio.SmallyCook` (`ScText.caption`, `onSurfaceVariant`),
-  почти вплотную к нижнему краю карточки (фикс. `StartFooterBottom` — иначе её выдавливает
-  за карточку).
-- **Средняя кнопка — последний открытый рецепт** (`lastRecipeId` из DataStore):
-  её подпись — название рецепта (`ScText.listPositions`, `maxLines = StartRecipeLabelMaxLines` = 2,
-  дальше `…`); если рецепт не выбран/пропал — подпись «Рецепт не выбран», кнопка `enabled = false`
-  (серая, не нажимается; отдельной карточки-сообщения нет). «База рецептов» → `RecipeBaseKey`,
-  «Опции» → `OptionsKey`; `backStack.clear()` — разделы «равны».
+  над ней `StartLogoTop` = 48 dp, под ней — подпись-слова `StartTagline`
+  (примерно «Твоя кухня -» / «твои правила» — текст меняется руками в `StartTagline`) —
+  раздельно между `StartTaglineTop` (32 dp) и `StartTaglineBottom` (44 dp), стиль `ScText.main`
+  цветом `onSurfaceVariant`, по центру (каждое слово — свой `Text`, `maxLines = 1`, чтобы перенос не ломал фразу);
+- две `ScPressSurface`-кнопки шириной `StartButtonMaxWidth` = 280 dp по центру:
+  «База рецептов», «Новый рецепт», текст `ScText.listPositions` (как название рецепта в выдаче);
+  кнопки «Опции» на старте нет — она осталась только в шторке меню;
+- в самом низу — штамп [ScStamp]: подпись `ANVstudio.SmallyCook` и год `2025–<текущий>` (см. «Компоненты»),
+  почти вплотную к нижнему краю (фикс. `StartFooterBottom` — иначе его выдавливает за экран).
+- **Средняя кнопка — «Новый рецепт»** (была «Рецепт» — последний открытый; убрали):
+  то же действие, что пункт шторки `DrawerEntry(RecipeEditorKey(), "Новый рецепт", under = RecipeBaseKey)`.
+  `lastRecipeId` в DataStore остался (кнопки под него на старте больше нет), `lastRecipe` в `App` удалён.
+  «База рецептов» → `RecipeBaseKey`; `backStack.clear()` — разделы «равны».
+- **Статистика авторской базы на старте** — `AuthorStats` (sealed, 3 состояния), под кнопками
+  (`ScText.main`, `onSurfaceVariant`, `StartStatsTop` = 28 dp, `StartStatsLineGap` = 2 dp):
+  - `AuthorStats.Fresh(newCount, changedCount)` — проверка нашла новости: шапка
+    «Авторская база:» (статичная, чтобы было видно, про что цифры) и две строки
+    «Новых: N» / «Изменённых: M»;
+  - `AuthorStats.Unchanged(totalCount)` — новостей нет: одна строка «Всего рецептов: N»
+    (число **всех** рецептов в локальной базе — `recipes.size`, чтобы было ясно, что цифра про
+    свою базу, а не про сервер);
+  - `AuthorStats.NoConnection` — связаться не удалось (нет сети, таймаут, сервер ответил не 200,
+    ответ не похож на базу, CSV не разобрался): одна строка «Нет связи с сервером».
+  Цифры — из тихой проверки в `App`: `LaunchedEffect(recipesRepository)` → `AuthorBase.download()` →
+  `RecipeRepository.check(csv)` → `startStats = …`; без записи в базу, без окон и без снекбаров,
+  только раз за запуск. Пока проверка идёт (`startStats = null`) — на том же месте
+  строка «Проверяю авторскую базу…», так что место под статистику есть с самого начала.
+  Проверено на устройстве: «Проверяю…» → «Новых авторских: N» / «Изменённых авторских: M».
 
 ### Метка «новый» / «изменён» на карточке выдачи
 
@@ -609,13 +626,13 @@ enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
   приглушает текст).
 - **«Проверить новые»** (`App.kt` → `checkAuthorBase`): `AuthorBase.download()` →
   `recipesRepository.check(csv)` — то же слияние по `id`, но **без записи** (файл и
-  `recipes` целы). Снекбар говорит только про ход («Проверяю новые рецепты…»), а
+  `recipes` целы). Уведомление говорит только про ход («Проверяю новые рецепты…»), а
   **результат** ложится строкой `checkLabel` в саму карточку — **над** «Посл. обновл.»:
   «Проверено: 28 рецептов, новых нет» / «Проверено: 28 рецептов, новых: 1
   [, изменённых: M]» (`checkMessage` + `pluralRecipes`). Строка живёт,
   пока базу не загрузят или не проверят заново (`checkLabel` — `remember` в `App`,
   перезапуск не переживает — это ответ на конкретную проверку). Отказ сети идёт в
-  снекбар (как и раньше). `lastAuthorSyncAt` не обновляет.
+  уведомление (как и раньше). `lastAuthorSyncAt` не обновляет.
 - **«Загрузить авторскую базу»** (`App.kt` → `downloadAuthorBase`): те же скачивание
   и слияние, но с записью (`recipesRepository.import`) — см. «Ссылка на авторскую
   базу» ниже. Пока идёт загрузка, кнопка `enabled = false` с подписью «Загружаю…».
@@ -636,11 +653,10 @@ enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
   или фоновых загрузок при запуске/по расписанию; версии и даты файла на Диске не
   сравниваются (пользователь сам решает, нужна ли свежая база); `+ ASM / − ASM`
   на кнопку не влияет — она есть всегда и грузит в базу всё, что в файле.
-- `databaseStatus: DatabaseStatus?` — снекбар (общий `components/ScSnackbar` — белая
-  `ScCard` с заливкой `ScSnackbarContainer`), ключ `id`.
+- `databaseStatus: DatabaseStatus?` — уведомление `ScNoticeDialog` (сообщение + кнопка «OK»), ключ `id`.
 - **Карточка «Авторский режим»**: пока `authorMode = false` — `ScTextField` (пароль,
   `KeyboardType.Password`) + кнопка «Войти»; при верном пароле (`AuthorPassword.isAuthorPassword`)
-  → `setAuthorMode(true)` + снекбар «Режим автора включён», иначе — «Неверный пароль».
+  → `setAuthorMode(true)` + уведомление «Режим автора включён», иначе — «Неверный пароль».
   Когда режим включён — вместо поля строка «Режим автора включён» (выйти нельзя).
   Параметры: `authorMode: Boolean`, `onAuthorPassword: (String) -> Unit` (± `OptionsDestination`).
   - **Карточка «Очистка базы»** (последняя в «Опциях», после «Авторского режима»):
@@ -653,7 +669,7 @@ enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
   Сама очистка — `App.clearDatabase` → `RecipeRepository.clear()`: файл переписывается
   одной шапкой (`RecipeCsv.encode(emptyList())`, valid пустая база), `recipes` пустеет,
   сбрасываются `lastRecipeId` и `checkLabel`, снимаются метки `clearRecipeMarks()`;
-  снекбар «База очищена» / «База и так пуста». Параметр `onClearDatabase: () -> Unit`.
+  уведомление «База очищена» / «База и так пуста». Параметр `onClearDatabase: () -> Unit`.
   В `ScBaseAssetTest` пустой ассет не пройдёт (тест хочет непустой) — для пустой сборки
   тесты не гонять; в `RecipeCsvTest` есть тест «encode(emptyList) → BOM + шапка →
   decode = пусто».
@@ -868,18 +884,22 @@ enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
   описание — `main` + `TextAlign.Justify` (как на «Рецепте»); диалог «Единица измерения» —
   заголовок `screenTitle`, варианты `main`; диалоги-предупреждения — заголовок `screenTitle`,
   тело `main`, кнопки `buttons`.
-- **Опции**: шапка/заголовки карточек `screenTitle`; кнопки/подписи/снекбар — `main`.
-- **Старт**: кнопки `listPositions`, подпись `caption`.
+- **Опции**: шапка/заголовки карточек `screenTitle`; кнопки/подписи/уведомления — `main`.
+- **Старт**: кнопки `listPositions`, подпись `caption`, статистика `main` + `onSurfaceVariant`.
 - **Drawer**: «Меню» — `screenTitle`, пункты — `scListItem` (`listPositions`).
 ## Тесты / сборка / CI
 
-- `./gradlew :app:assembleDebug`, `./gradlew :app:testDebugUnitTest` — **76 юнит-тестов**, зелёные:
+- `./gradlew :app:assembleDebug`, `./gradlew :app:testDebugUnitTest` — **101 юнит-тест**, зелёные:
   `RecipeCsvTest`, `RecipeMergeTest`, `RecipeScalerTest`, `RecipeDraftTest`, `RecipePermissionTest`,
-  `RecipeCountsTest`, `ScBaseAssetTest` (+ `ExampleUnitTest`).
+  `RecipeCountsTest`, `ScBaseAssetTest`, `RecipeShareTest`, `RecipeShareParseTest`, `TrashModelTest`,
+  `AuthorDeletedMergeTest`, `StampTextTest` (+ `ExampleUnitTest`).
   `RecipeCountsTest` — согласование слова «рецепт» (`pluralRecipes`) для строки
   «Проверено: 28 рецептов, новых нет»; счётчики в карточке базы без склонения.
   `RecipeMergeTest` — плюс проверка `addedIds` (только новые) и `changedIds` (изменённые).
-  В `RecipeCsvTest` — колонки `id`/`Автор`, fill-down, round-trip, ошибки формата.
+  В `RecipeCsvTest` — колонки `id`/`Автор`, fill-down, round-trip, ошибки формата,
+  а также **дубль `id`** (рецепт сдублирован вручную): блок с повторным `id` пропускается
+  целиком, актуальным остаётся первый; ингредиенты не задваиваются и не перетекают в следующий рецепт
+  (`skippingDuplicate` в `decode`).
   В `RecipeMergeTest` — слияние по `id`, «одинаковое название ≠ один рецепт».
   В `RecipeDraftTest` — `from`/`toRecipe` (round-trip), `copyOf` (копия теряет авторство, снимает `(asm)`),
   запрет `(asm)` в названии (любой регистр + кириллические двойники).
@@ -891,9 +911,47 @@ enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
 
 ## Состояние git (на момент паузы)
 
-- **Последний коммит: `940b32a` «Авторская база из сети, метки «новый»/«изменён»,
-  очистка базы, общий снекбар»** (запушен). Предыдущий — `8739bf7` «Памятка: системные панели,
-  шапка-панель с поиском и категорией, штамп, фаска FAB, история откатов».
+- **Последний коммит: `25fa884` «Корзина, шаринг рецепта, импорт из буфера, стартовая статистика»**
+  (не запушен). В нём — всё, что делалось после `940b32a` (32 файла, 101 тест):
+  - **Корзина**: `Recipe.deletedAt` + `isDeleted`, колонка `Удалён` в CSV (необязательная
+    при чтении — `OptionalColumns`), `TRASH_TTL_MILLIS` = 30 дней; `RecipeRepository.delete`
+    ставит пометку, `restore` снимает, `purgeTrash` тихо чистит при запуске (`LaunchedEffect`
+    рядом с `load()`); `TrashScreen`/`TrashKey` (`TrashDestination`) — экран без фильтров:
+    список удалённых с подписями «Удалён dd.MM.yyyy» / «Удалится dd.MM.yyyy», тап → диалог
+    «Восстановить рецепт?»; пункт «Корзина» в шторке; выдача/счётчики/статистика — без
+    удалённых; диалог удаления на «Рецепте» стал один: «…помещён в корзину на месяц…».
+  - **Шаринг**: `Recipe.shareText()` (`ui/model/RecipeShare.kt`), `Intent.ACTION_SEND` в `App`.
+    `(asm)` в тексте остаётся (законно); категории в тексте нет.
+    **Импорт из буфера**: `parseSharedRecipe` (`ui/model/RecipeShareParse.kt`), иконка
+    `sc_ic_paste` в `actions` `ScTopAppBar` редактора (только у нового рецепта), `LocalClipboard`,
+    диалог «Нечего вставлять»; диалоги «Авторский префикс в названии» и «Не выбрана категория».
+  - **Старт**: статистика авторской базы (`AuthorStats`: `Fresh(new, changed)`, `Unchanged(total)`
+    = «Всего рецептов: N» (все, кроме удалённых), `NoConnection`; пока проверка — «Проверяю авторскую
+    базу…»), гамбургер меню (M3 `IconButton`), убраны кнопки «Опции» и «Рецепт» — средняя стала
+    «Новый рецепт»; `StartTagline` — «Твоя кухня -» / «твои правила» (шрифт `ScText.screenTitle`).
+  - **Уведомления**: `ScNoticeDialog(text, onClose)` в `ScDialog.kt` (одна кнопка «OK»);
+    `ScSnackbar.kt` и токен `ScSnackbarContainer` удалены.
+  - **Штамп**: две строки — `ANVstudio.SmallyCook` / `2025–<текущий год>` (`stampText()`,
+    год из `Calendar`, не меньше 2025); `StampTextTest`.
+  - **Шторка меню**: логотип без слова «Меню» (`DrawerLogoInset`), скругление `CardRadius`
+    по правым углам (+`navigationBarsPadding()`), свайпа/ручки НЕТ (откатили); разделы открываются
+    с `under = StartKey` (см. «Навигация»), панель «Новый рецепт» — `under = RecipeBaseKey`.
+  - **Диалог «Не все поля заполнены»**: описание необязательно; при `(asm)` в названии — своё
+    сообщение; отдельно «Не выбрана категория».
+  - **Тихий бэкап**: `backupQuietly` в `App` — после `add`/`update` (не после удаления)
+    перезаписывает `exportUri`, обновляет `lastExportAt`; ошибка → молча сбрасывает `exportUri`.
+  - **Импорт/слияние**: не воскрешает локально удалённое; рецепты, помеченные удалёнными
+    **в самом файле** (автор убрал), не попадают в базу пользователя (`MergeResult.skipped`).
+  - **CSV**: дубль `id` — блок пропускается целиком (`skippingDuplicate`); шапка с колонкой
+    `Удалён`; ассет обновлён.
+  - **Опции**: под счётчиками — строка «Всего рецептов: N» (сумма своих и авторских, без удалённых).
+  - **Отступ**: `ListView`-списки (`RecipeBaseScreen`, `TrashScreen`) — `ListTopGap` = 14 dp
+    сверху (`contentPadding` LazyColumn) — воздух от шапки до первой карточки.
+  - **«Назад» из разделов**: разделы в шторке — `under = StartKey`, `openRecipeBase`/
+    `openNewRecipe` кладут `StartKey` в начало стека → «назад» ведёт на «Старт».
+- **Не закоммичено:** `CONTEXT.md` (эта памятка), `TODO.md`, `.idea/deploymentTargetSelector.xml`.
+- **Предыдущий коммит: `940b32a` «Авторская база из сети, метки «новый»/«изменён»,
+  очистка базы, общий снекбар»** (запушен).
 - **В коммите `940b32a`:** всё, что делалось после `1b9124c`.
   - **`data/AuthorBase.kt`**: `AUTHOR_BASE_URL` + `download()` (HttpURLConnection, таймауты
     10/15 с, потолок 2 МБ, gzip); `INTERNET` в манифесте — единственное разрешение;
@@ -910,9 +968,9 @@ enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
     «изменён» (`changedIds`); `ScListItem.badge` с измерением ширины `TextMeasurer`;
     DataStore `newRecipeIds` / `changedRecipeIds` (`syncAuthorMarks`, `markRecipeSeen`,
     `clearRecipeMarks`); старый ключ `unseen_recipe_ids` вычищается.
-  - **`ScSnackbar`** — единый снекбар (белая `ScCard`, `ScSnackbarContainer`);
-    `DatabaseStatus` гасится после показа (`onDatabaseStatusShown(id)`), поэтому не
-    всплывает при возврате на «Опции».
+  - **`ScNoticeDialog`** — единое уведомление (бывший `ScSnackbar`): `ScDialog` + одна кнопка «OK»;
+    `DatabaseStatus` гасится по `onDatabaseStatusShown(id)` (кнопка «OK» или тап снаружи), поэтому не
+    всплывает при возврате на «Опции». `components/ScSnackbar.kt` и `ScSnackbarContainer` удалены.
   - **`ScDashedDivider`** — общий пунктир (удалены копии `IngredientDivider` и
     `EditorIngredientDivider`).
   - `CardPaddingH` = **12 dp** (было 25); `RecipeCounts.pluralRecipes` + `RecipeCountsTest`;
@@ -1052,7 +1110,41 @@ enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
 - **Иконки** — свои `res/drawable/sc_ic_*.xml` (Material Symbols `wght700`, viewport 960, `group translateY=960`): `menu, arrow_back, add, delete, edit, share, refresh, close, check, copy, minus, info, format_size`; `ScTopBarAction` принимает `Painter`. Галочка/плюсик в чекбоксе — своя Canvas-рисованная (плюсик). Новую иконку брать с `fonts.gstatic.com/s/i/short-term/release/materialsymbolsoutlined/<имя>/wght700/24px.svg`. **Весов толще `wght700` в short-term раздаче нет (800/900 — 404), `FILL=1` для add/remove не меняет path.**
 - **Шрифт** — `WixMadeforFamily` (вариативный `wght` 400..800, `FontVariation.weight`), max вес — ExtraBold 800 (Black нет). Вариант «пошибче» — только смена семейства (были Manrope 800, Nunito 900, Montserrat 900; Wix самый плотный по x-height).
 - **Экран «Редактор»** — три режима: новый, правка, копия (см. «Редактор»). Карандаш и копирование на «Рецепте» подключены.
-- **Шаринг рецепта** (`onShareClick` на «Рецепте») — всё ещё заглушка.
+## Корзина (удалённые рецепты)
+
+- **Удаление — пометка, а не стирание.** В CSV новая (необязательная при чтении) колонка
+  `Удалён` — epoch millis удаления (`Recipe.deletedAt`, `Recipe.isDeleted`). Удалённый рецепт
+  остаётся в `sc_base.csv` (и в выгрузке, и в тихом бэкапе) — поэтому случайное удаление есть
+  откуда вернуть.
+- `RecipeRepository.delete` ставит `deletedAt = now` (не `filterNot`); `restore(id)` снимает
+  пометку; `purgeTrash(now)` тихо стирает из файла рецепты старше `TRASH_TTL_MILLIS` (30 дней) —
+  вызывается в `LaunchedEffect(recipesRepository)` при запуске (рядом с `load()`).
+- Выдача (`RecipeBaseScreen`), счётчики «Опций» и стартовая статистика исключают `isDeleted`.
+- `mergeRecipes`: удалённый рецепт импортом не воскрешается (файл его не возвращает).
+- **Удалённый в самом файле** (`Recipe.isDeleted`, колонка «Удалён» в авторской базе) —
+  в базу пользователя не попадает ни живыми, ни в корзину (`MergeResult.skipped`);
+  локальную живую запись не трогает, а локально лежащий в корзине — не восстанавливает.
+  `AuthorDeletedMergeTest` (3 теста).
+- **`TrashScreen` / `TrashKey`** — отдельный экран (без фильтров и поиска): список удалённых
+  `ScListItem`, тап → `ScDialog` «Восстановить рецепт?» с «Восстановить» / «Отмена».
+  Пункт `Корзина` в шторке меню (`DrawerEntry(TrashKey, …)`), раздел — стек заменяется.
+- CSV: `COL_DELETED = "Удалён"` последняя в `Columns`, `OptionalColumns` — файлы без неё
+  читаются как раньше; шапка ассета обновлена. `TrashModelTest` (4 теста, итого 98).
+- **«Назад» из разделов** вёл в пустой стек → выход на рабочий стол. Теперь разделы
+  (`RecipeBaseKey`, `OptionsKey`, `TrashKey`) в шторке идут с `under = StartKey`, а
+  `openRecipeBase`/`openNewRecipe` кладут `StartKey` в начало стека — «назад» с раздела
+  ведёт на «Старт» (со «Старта» — выход из приложения, как и должно быть).
+- **Шаринг рецепта** — сделано: `Recipe.shareText()` (`ui/model/RecipeShare.kt`) собирает текст
+  «Название (asm при авторском)\n\nИнгредиенты:\n• Мука — 250 г …\n\nОписание»; в `App.kt`
+  `onShareClick` → `Intent(ACTION_SEND)` (text/plain) + `Intent.createChooser`. Категории
+  в тексте нет (намеренно). Пометка `(asm)` в шаринге остаётся — редактор сам не даст
+  сохранить, пока её не снимут.
+  - **Импорт** — `parseSharedRecipe(text): RecipeDraft` (`ui/model/RecipeShareParse.kt`):
+    обратный разбор `shareText` (название, ингредиенты, описание; категория не заполняется,
+    `(asm)` остаётся в названии). Кнопка ВСТАВИТЬ — иконка-действие справа в шапке редактора
+    (`ScTopBarAction`, `sc_ic_paste`, только у нового рецепта, `actions` у `ScTopAppBar`): берёт текст
+    из буфера (`LocalClipboard`), заменяет форму целиком; пустой буфер → диалог «Нечего вставлять».
+    `RecipeShareTest` + `RecipeShareParseTest` (10 тестов).
 - **Кнопка «Авторская база»** — сделана (см. «Опции»): качает CSV с Диска по постоянной ссылке
   и вливает слиянием. См. `TODO.md`.
 - **Авторское редактируется автором (режим автора), пользователь — только копирует.** Проверка — `canModify`.
