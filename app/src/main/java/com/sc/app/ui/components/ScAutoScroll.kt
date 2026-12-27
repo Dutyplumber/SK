@@ -11,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
@@ -115,6 +116,13 @@ private const val ScCursorSettleMillis = 80L
  * Срабатывает только в момент закрытия клавиатуры: при старте экрана
  * `imeVisible` = false, и лишний раз фокус не трогаем (снимать всё равно
  * нечего).
+ *
+ * **Ждём и переспрашиваем.** При переходе с поля на поле (тап по другому
+ * полю) клавиатура на кадр «мигает»: `true → false → true`. Без задержки
+ * эффект ловил бы этот провал и снимал фокус с поля, куда пользователь как
+ * раз перешёл — клавиатура возвращалась, а фокус нет, и приходилось тапать
+ * второй раз. Поэтому сначала ждём [IME_HIDE_SETTLE_MILLIS], и только если
+ * клавиатура так и не вернулась — снимаем фокус.
  */
 @Composable
 fun ImplicitBlurOnImeHide(
@@ -123,11 +131,22 @@ fun ImplicitBlurOnImeHide(
 ) {
     // Только переход «была → нет», а не изначальное false.
     var wasVisible by remember { mutableStateOf(false) }
+    // Свежее значение для чтения после задержки: к тому моменту
+    // `imeVisible` в замыкании LaunchedEffect — уже прошлое.
+    val imeNow by rememberUpdatedState(imeVisible)
     LaunchedEffect(imeVisible) {
-        if (wasVisible && !imeVisible) onBlur()
+        if (wasVisible && !imeVisible) {
+            delay(IME_HIDE_SETTLE_MILLIS)
+            // Клавиатура вернулась (переход между полями) — фокус не трогаем:
+            // он нужен тому полю, куда пользователь только что перешёл.
+            if (!imeNow) onBlur()
+        }
         wasVisible = imeVisible
     }
 }
+
+/** Сколько ждём, прежде чем считать уход клавиатуры настоящим. */
+private const val IME_HIDE_SETTLE_MILLIS = 120L
 
 /**
  * Показывать ли клавиатуру (IME visible) и на сколько она поднята.

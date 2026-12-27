@@ -180,7 +180,7 @@ class SettingsRepository(private val context: Context) {
         }
     }
 
-    /** Включает авторский режим (после ввода верного пароля). Выключить нельзя. */
+    /** Включает или выключает авторский режим (выключается по кнопке «Выйти»). */
     suspend fun setAuthorMode(enabled: Boolean) {
         context.dataStore.edit { prefs ->
             prefs[authorModeKey] = enabled

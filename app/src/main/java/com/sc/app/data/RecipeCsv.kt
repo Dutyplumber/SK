@@ -212,6 +212,16 @@ object RecipeCsv {
                 // Новый блок: дубль, если такой id уже прочитан выше.
                 skippingDuplicate = recipes.containsKey(ownId)
                 carriedId = ownId
+                // Поля рецепта наследуются только внутри своего блока: на новом
+                // id накопленное сбрасывается, иначе пустая ячейка нового
+                // рецепта возьмёт значение предыдущего. С пометкой удаления это
+                // особенно важно: один удалённый рецепт в начале файла иначе
+                // «заражает» все следующие.
+                carriedTitle = ""
+                carriedCategory = ""
+                carriedDescription = ""
+                carriedAuthor = false
+                carriedDeletedAt = 0L
             }
             if (skippingDuplicate) {
                 // Строки пропущенного дубля, как и обычные, несут поля

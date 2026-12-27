@@ -155,6 +155,29 @@ class RecipeRepository(private val context: Context) {
     }
 
     /**
+     * Стирает рецепт из корзины насовсем — без месяца на раздумье.
+     *
+     * В отличие от [purgeTrash] (та чистит по сроку, тихо и молча) здесь
+     * человек сам решает, что рецепт ему больше не нужен: тап по строке в
+     * «Корзине» → «Удалить окончательно» → подтверждение. Запись исчезает из
+     * файла целиком, восстановить её будет нечем.
+     *
+     * Возвращает true, только если рецепт и правда был в корзине: живой
+     * рецепт и неизвестный id не трогаются (живой удаляют пометкой — [delete]).
+     */
+    suspend fun deleteForever(recipeId: String): Boolean = withContext(Dispatchers.IO) {
+        val current = _recipes.value
+        val index = current.indexOfFirst { it.id == recipeId }
+        if (index < 0) return@withContext false
+        if (!current[index].isDeleted) return@withContext false
+        val remaining = current.filterNot { it.id == recipeId }
+        folder.mkdirs()
+        file.writeText(RecipeCsv.encode(remaining))
+        _recipes.value = remaining
+        true
+    }
+
+    /**
      * Тихо вычищает из корзины рецепты, у которых вышел срок: прошло больше
      * [TRASH_TTL_MILLIS] с удаления. Стирает их из файла насовсем.
      *

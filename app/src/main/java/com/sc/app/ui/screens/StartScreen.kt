@@ -186,17 +186,21 @@ private val StartTagline: List<String> = listOf(
  * Три состояния — три вида подписи; пока проверка идёт, экран показывает
  * свою строку «Проверяю авторскую базу…» (`stats = null`).
  *
- *  - [AuthorStats.Fresh] — проверка нашла новое: две строки с цифрами (новые и
- *    изменённые рецепты);
- *  - [AuthorStats.Unchanged] — проверка прошла, новостей нет: одна строка
- *    с числом всех рецептов в базе — «Всего рецептов: N»;
+ *  - [AuthorStats.Fresh] — проверка нашла новости: строки с цифрами (новые,
+ *    изменённые и удалённые авторские рецепты — каждая только если не ноль);
+ *  - [AuthorStats.Unchanged] — проверка прошла, новостей нет: строка
+ *    с числом всех рецептов в базе — «Всего рецептов: N» и «Авторская база актуальна»;
  *  - [AuthorStats.NoConnection] — с сервером связаться не вышло: одна строка
  *    «Нет связи с сервером» (молчать об этом нельзя — иначе на старте
  *    выглядит так, будто всё проверилось и новостей нет).
  */
 sealed interface AuthorStats {
-    /** Проверка нашла новости: сколько новых и сколько изменённых. */
-    data class Fresh(val newCount: Int, val changedCount: Int) : AuthorStats
+    /** Проверка нашла новости: сколько новых, изменённых и удалённых. */
+    data class Fresh(
+        val newCount: Int,
+        val changedCount: Int,
+        val removedCount: Int = 0,
+    ) : AuthorStats
 
     /** Проверка прошла, новостей нет: столько рецептов всего в базе. */
     data class Unchanged(val totalCount: Int) : AuthorStats
@@ -223,8 +227,22 @@ private fun StartStatsLines(stats: AuthorStats?) {
                 StatsLine("Новых  ${stats.newCount}")
                 Spacer(Modifier.height(ScDimens.StartStatsLineGap))
                 StatsLine("Изменённых  ${stats.changedCount}")
+                // Удалённые — тоже новость: рецепты, которые автор
+                // убрал у себя, уже выпали из базы при проверке.
+                // Строка — только если они есть.
+                if (stats.removedCount > 0) {
+                    Spacer(Modifier.height(ScDimens.StartStatsLineGap))
+                    StatsLine("Удалённых  ${stats.removedCount}")
+                }
             }
-            is AuthorStats.Unchanged -> StatsLine("Всего рецептов: ${stats.totalCount}")
+            is AuthorStats.Unchanged -> {
+            StatsLine("Всего рецептов: ${stats.totalCount}")
+            Spacer(Modifier.height(ScDimens.StartStatsLineGap))
+            // Проверка прошла и новостей не нашла — это и есть
+            // ответ, ради которого она запускалась: база не отстала
+            // от авторской.
+            StatsLine("Авторская база актуальна")
+        }
             AuthorStats.NoConnection -> StatsLine("Нет связи с сервером")
         }
     }

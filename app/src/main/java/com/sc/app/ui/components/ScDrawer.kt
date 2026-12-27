@@ -67,7 +67,7 @@ data class DrawerEntry(
     val under: NavKey? = null,
 )
 
-/** Записи навигационной шторки приложения. */
+/** Записи навигационной шторки приложения (кроме «Корзины»). */
 val ScDrawerEntries = listOf(
     DrawerEntry(StartKey, "Старт", "Главный экран"),
     // Разделы кладутся поверх «Старта»: тогда «назад» с них ведёт на
@@ -78,9 +78,15 @@ val ScDrawerEntries = listOf(
     // редактора возвращает к списку рецептов.
     DrawerEntry(RecipeEditorKey(), "Новый рецепт", "Добавить в базу", under = RecipeBaseKey),
     DrawerEntry(OptionsKey, "Опции", "Размер текста", under = StartKey),
-    // «Корзина» — раздел, как и «Опции».
-    DrawerEntry(TrashKey, "Корзина", "Удалённые рецепты", under = StartKey),
 )
+
+/**
+ * «Корзина» — не в общем списке: она стоит отдельно, у самого низа шторки,
+ * над штампом и всегда там же. Это не раздел рядом со «Стартом» и «Опциями»,
+ * а укромный уголок для удалённого: его ищешь редко, но когда он нужен — он
+ * на одном и том же месте.
+ */
+val TrashDrawerEntry = DrawerEntry(TrashKey, "Корзина", "Удалённые рецепты", under = StartKey)
 
 /**
  * Модальная шторка навигации **без жеста перетаскивания** — открывается и
@@ -238,11 +244,29 @@ fun ScNavigationDrawer(
                 // Подпись стоит в самом низу шторки — тот же [ScStamp], что и
                 // на стартовом экране: начертание и межстрочный интервал у
                 // штампа свои, и выглядят они в обоих местах одинаково.
-                ScStamp(
+                // Над ней — «Корзина»: отдельно от разделов, всегда на одном
+                // и том же месте у нижнего края шторки.
+                Column(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .padding(bottom = ScDimens.StartFooterPadding),
-                )
+                        .fillMaxWidth()
+                        .padding(
+                            start = ScDimens.ScreenPadding,
+                            end = ScDimens.ScreenPadding,
+                            bottom = ScDimens.StartFooterPadding,
+                        ),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(ScDimens.SectionGap),
+                ) {
+                    ScListItem(
+                        title = TrashDrawerEntry.label,
+                        onClick = {
+                            scope.launch { drawerState.close() }
+                            onEntryClick(TrashDrawerEntry)
+                        },
+                    )
+                    ScStamp()
+                }
             }
         }
     }

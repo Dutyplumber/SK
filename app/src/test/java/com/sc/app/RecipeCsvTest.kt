@@ -256,6 +256,43 @@ class RecipeCsvTest {
     }
 
     @Test
+    fun deleted_mark_does_not_leak_into_the_next_recipe() {
+        // Пометка удаления — поле рецепта: в файле она стоит только в строке
+        // первого ингредиента, а дальше строки рецепта её наследуют.
+        // На границе блоков наследование обязано обнулиться — иначе один
+        // удалённый рецепт в начале файла «заражает» все следующие,
+        // и они тоже читаются удалёнными (так ломалась авторская база).
+        val csv = RecipeCsv.Header + "\r\n" +
+            "a1,Блины,Завтраки,Молоко,500,мл,Описание,,111111\r\n" +
+            ",,,Мука,250,г,,,\r\n" +
+            "b2,Борщ,Первое,Свёкла,2,шт,Варить,,\r\n" +
+            ",,,Соль,5,г,,,\r\n"
+
+        val recipes = RecipeCsv.decode(csv)
+        assertEquals(2, recipes.size)
+        val blini = recipes.first { it.id == "a1" }
+        assertEquals(111111L, blini.deletedAt)
+        val borsh = recipes.first { it.id == "b2" }
+        assertFalse(borsh.isDeleted)
+        assertEquals(0L, borsh.deletedAt)
+    }
+
+    @Test
+    fun deleted_mark_stays_within_its_own_recipe() {
+        // Та же проверка с другой стороны: у удалённого рецепта пометку
+        // получают все его строки, а не только первая.
+        val csv = RecipeCsv.Header + "\r\n" +
+            "a1,Блины,Завтраки,Молоко,500,мл,Описание,,222222\r\n" +
+            ",,,Мука,250,г,,,\r\n" +
+            ",,,Яйцо,2,шт,,,\r\n"
+
+        val recipe = RecipeCsv.decode(csv).single()
+        assertTrue(recipe.isDeleted)
+        assertEquals(222222L, recipe.deletedAt)
+        assertEquals(3, recipe.ingredients.size)
+    }
+
+    @Test
     fun decode_rejects_empty_file() {
         assertFormatError("") { RecipeCsv.decode(it) }
     }

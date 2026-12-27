@@ -102,6 +102,7 @@ fun OptionsDestination(
     modifier: Modifier = Modifier,
     authorMode: Boolean = false,
     onAuthorPassword: (String) -> Unit = {},
+    onAuthorLogout: () -> Unit = {},
     onClearDatabase: () -> Unit = {},
     lastSyncLabel: String? = null,
     checkLabel: String? = null,
@@ -130,6 +131,7 @@ fun OptionsDestination(
     onMenuClick = onMenuClick,
     authorMode = authorMode,
     onAuthorPassword = onAuthorPassword,
+    onAuthorLogout = onAuthorLogout,
     onClearDatabase = onClearDatabase,
 )
 
@@ -167,19 +169,21 @@ fun RecipeEditorDestination(
 )
 
 /**
- * «Корзина» — список удалённых рецептов с восстановлением. Обёртка, как у
- * остальных экранов: [com.sc.app.ui.App] не знает про экран корзины,
- * кроме этого вызова.
+ * «Корзина» — список удалённых рецептов с восстановлением и окончательным
+ * удалением. Обёртка, как у остальных экранов: [com.sc.app.ui.App] не знает
+ * про экран корзины, кроме этого вызова.
  */
 @Composable
 fun TrashDestination(
     deletedRecipes: List<Recipe>,
     onBackClick: () -> Unit,
     onRestore: (Recipe) -> Unit,
+    onDeleteForever: (Recipe) -> Unit,
     modifier: Modifier = Modifier,
 ) = TrashScreen(
     modifier = modifier,
     deletedRecipes = deletedRecipes,
     onBackClick = onBackClick,
     onRestore = onRestore,
+    onDeleteForever = onDeleteForever,
 )

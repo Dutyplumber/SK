@@ -45,15 +45,19 @@ class TrashModelTest {
     }
 
     @Test
-    fun import_does_not_resurrect_a_deleted_recipe() {
+    fun import_restores_a_deleted_recipe_from_the_backup() {
+        // Бэкап — это наша база на момент выгрузки. Если в нём рецепт живой,
+        // а у нас он лежит в корзине, файл сильнее удаления: рецепт
+        // возвращается в базу. Иначе из бэкапа нельзя было бы восстановить
+        // рецепт, который в нём ещё есть.
         val deleted = recipe.copy(deletedAt = 999L)
         val incoming = recipe.copy(description = "Новое описание из файла.")
 
         val result = mergeRecipes(current = listOf(deleted), incoming = listOf(incoming))
 
-        assertEquals(0, result.changed)
-        assertTrue(result.recipes.single().isDeleted)
-        assertEquals("Жарить.", result.recipes.single().description)
+        assertEquals(1, result.added)
+        assertFalse(result.recipes.single().isDeleted)
+        assertEquals("Новое описание из файла.", result.recipes.single().description)
     }
 
     @Test

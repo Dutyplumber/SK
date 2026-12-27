@@ -692,6 +692,9 @@ private fun EditorIngredientRow(
                 },
                 placeholder = "0",
                 textStyle = ScText.listPositions,
+                // Граммовка — число, так что и клавиатура числовая (как у
+                // AmountDialog на «Рецепте»): буквенная здесь только мешала.
+                keyboardType = KeyboardType.Decimal,
                 modifier = Modifier
                     .width(ScDimens.EditorAmountFieldWidth)
                     .scBringIntoViewOnFocus(),

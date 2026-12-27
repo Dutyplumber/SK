@@ -149,7 +149,8 @@ fun App() {
     val showAsm by settings.showAsm.collectAsState(initial = true)
 
     // Авторский режим (введён авторский пароль). В нём новые рецепты
-    // получают метку автора. Выхода из режима нет: до переустановки приложения.
+    // получают метку автора, а авторские рецепты можно править и удалять.
+    // Выйти можно в «Опциях» кнопкой «Выйти» (с подтверждением).
     val authorMode by settings.authorMode.collectAsState(initial = false)
     // Пишет базу в документ, который вернул системный выборщик файлов.
     suspend fun writeBaseTo(uri: Uri) {
@@ -270,7 +271,14 @@ fun App() {
                 text.fold(
                     onSuccess = { csv ->
                         recipesRepository.import(csv).fold(
-                            onSuccess = { result -> mergeMessage("База", result) },
+                            onSuccess = { result ->
+                                // Метки не трогаем: они про «этот рецепт человек
+                                // ещё не видел», а не про последнюю загрузку.
+                                // Бэкап рецептов не меняет — снимать нечего;
+                                // метка сходит только когда рецепт открыли
+                                // (или его удалили, или базу очистили).
+                                mergeMessage("База", result)
+                            },
                         ) { "Ошибка файла: ${it.message}" }
                     },
                 ) { "Не удалось прочитать файл: ${it.message}" },
@@ -282,15 +290,14 @@ fun App() {
     // решает человек, грузить ли. Сравнение — то же слияние (mergeRecipes),
     // только без записи: счётчики те же, а база и файл целы.
     //
-    // Снекбар говорит только про ход («Проверяю новые…»); результат его не
-    // занимает — он остаётся строкой в карточке, пока его не снесёт загрузка
-    // или следующая проверка. Отказ (нет связи) идёт в снекбар: строкой в
-    // карточке он бы висел там до бесконечности, как будто что-то нашлось.
+    // Про ход проверки окно не говорит: оно висит, пока его не нажмёшь, а
+    // ждать тут нечего — карточка и так говорит, что кнопка занята (подпись
+    // «Проверяю…», см. AuthorBaseBusy). Результат идёт строкой в карточку,
+    // ошибка — окном: там есть что сказать и есть что нажать.
     val checkAuthorBase: () -> Unit = {
         if (authorBaseBusy == AuthorBaseBusy.None) {
             authorBaseBusy = AuthorBaseBusy.Check
             checkLabel = null
-            report("Проверяю новые рецепты…")
             scope.launch {
                 val loaded = AuthorBase.download()
                 loaded.fold(
@@ -318,10 +325,13 @@ fun App() {
             onSuccess = { csv ->
                 recipesRepository.check(csv).fold(
                     onSuccess = { result ->
-                        startStats = if (result.added > 0 || result.changed > 0) {
+                        // Удалённые — тоже новость: если автор убрал рецепты,
+                        // база устарела так же, как при новых или изменённых.
+                        startStats = if (result.added > 0 || result.changed > 0 || result.removed > 0) {
                             AuthorStats.Fresh(
                                 newCount = result.added,
                                 changedCount = result.changed,
+                                removedCount = result.removed,
                             )
                         } else {
                             AuthorStats.Unchanged(
@@ -612,6 +622,14 @@ fun App() {
                                             recipesRepository.restore(recipe.id)
                                         }
                                     },
+                                    // Окончательное удаление из корзины:
+                                    // запись стирается из файла целиком, минуя
+                                    // месяц ожидания (его даёт purgeTrash).
+                                    onDeleteForever = { recipe ->
+                                        scope.launch {
+                                            recipesRepository.deleteForever(recipe.id)
+                                        }
+                                    },
                                 )
                             }
                             entry<OptionsKey> {
@@ -661,13 +679,18 @@ fun App() {
                                     onClearDatabase = clearDatabase,
                                     onAuthorPassword = { password ->
                                         if (AuthorPassword.isAuthorPassword(password)) {
-                                            // Верный пароль — включаем авторский режим
-                                            // навсегда (до переустановки приложения).
+                                            // Верный пароль — включаем авторский режим.
                                             scope.launch { settings.setAuthorMode(enabled = true) }
                                             report("Режим автора включён")
                                         } else {
                                             report("Неверный пароль")
                                         }
+                                    },
+                                    // Выход из авторского режима: экран уже
+                                    // переспросил дважды — снимаем флаг.
+                                    onAuthorLogout = {
+                                        scope.launch { settings.setAuthorMode(enabled = false) }
+                                        report("Авторский режим выключен")
                                     },
                                 )
                             }
@@ -690,36 +713,44 @@ private fun formatMoment(millis: Long): String =
  * различается только слово, которым назван источник ([subject]): «База» или
  * «Авторская база».
  *
- * Загрузка вливает, а не заменяет: рецепты, которых нет в файле, остаются
- * в базе, поэтому сообщение говорит только то, что файл реально сделал.
+ * Загрузка вливает, а не заменяет: свои рецепты пользователя, которых нет
+ * в файле, остаются в базе. А вот авторские, которые автор убрал (нет в файле
+ * или там «Удалён»), пропадают — про них сообщение и говорит отдельно: иначе
+ * рецепты исчезали бы молча.
  */
-private fun mergeMessage(subject: String, result: MergeResult): String =
-    if (result.added == 0 && result.changed == 0) {
+private fun mergeMessage(subject: String, result: MergeResult): String {
+    val removed = if (result.removed > 0) ", удалено: ${result.removed}" else ""
+    return if (result.added == 0 && result.changed == 0 && result.removed == 0) {
         "$subject не изменилась: ${result.unchanged} рецептов"
     } else {
         buildString {
             append("$subject загружена")
             if (result.added > 0) append(", новых: ${result.added}")
             if (result.changed > 0) append(", изменённых: ${result.changed}")
+            append(removed)
         }
     }
+}
 
 /**
  * Строка результата «Проверить новые» в карточке «Авторские рецепты».
  *
- * Говорит две вещи сразу: сколько рецептов в авторской базе всего и сколько
- * из них база ещё не видела. Ничего не записано — поэтому и слов «загружена»
- * здесь нет (её говорит загрузка), а про «не изменилась» и подавно: проверка
- * отвечает ровно на свой вопрос.
+ * Говорит две вещи сразу: сколько рецептов всего в базе после слияния
+ * (авторская база + свои, без удалённых) и сколько из них база ещё не видела.
+ * Ничего не записано — поэтому и слов «загружена» здесь нет (её говорит
+ * загрузка), а про «не изменилась» и подавно: проверка отвечает ровно на
+ * свой вопрос.
  */
 private fun checkMessage(result: MergeResult): String {
     val total = result.recipes.size
-    return if (result.added == 0 && result.changed == 0) {
+    val removed = if (result.removed > 0) ", удалено: ${result.removed}" else ""
+    return if (result.added == 0 && result.changed == 0 && result.removed == 0) {
         "Проверено: $total ${pluralRecipes(total)}, новых нет"
     } else {
         buildString {
             append("Проверено: $total ${pluralRecipes(total)}, новых: ${result.added}")
             if (result.changed > 0) append(", изменённых: ${result.changed}")
+            append(removed)
         }
     }
 }

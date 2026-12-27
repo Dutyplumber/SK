@@ -26,6 +26,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import com.sc.app.ui.components.DialogBody
+import com.sc.app.ui.components.DialogText
 import com.sc.app.ui.components.DialogTitle
 import com.sc.app.ui.components.ScDialog
 import com.sc.app.ui.components.ScTopAppBar
@@ -45,12 +46,13 @@ import java.util.Locale
  * «Корзина» — список удалённых рецептов.
  *
  * Фильтров и поиска нет намеренно: удалённых немного, и экран нужен для
- * одного — вернуть случайно удалённый рецепт. Тап по строке спрашивает
- * подтверждение и восстанавливает рецепт.
+ * одного — вернуть случайно удалённый рецепт. Тап по строке открывает выбор:
+ * «Восстановить» (рецепт вернётся в базу) или «Удалить окончательно» (стереть
+ * из файла, не дожидаясь месяца).
  *
  * «Удалён» — это пометка в самой записи (см. [Recipe.deletedAt]): рецепт
  * остаётся в базе и в выгрузке, из выдачи просто выпадает. Корзина — это
- * фильтр по пометке, а `onRestore` её снимает.
+ * фильтр по пометке, `onRestore` её снимает, а `onDeleteForever` стирает запись.
  */
 @Composable
 fun TrashScreen(
@@ -58,9 +60,13 @@ fun TrashScreen(
     deletedRecipes: List<Recipe> = emptyList(),
     onBackClick: () -> Unit = {},
     onRestore: (Recipe) -> Unit = {},
+    onDeleteForever: (Recipe) -> Unit = {},
 ) {
-    // Рецепт, по которому сейчас открыт диалог «Восстановить?».
-    var askRestore by remember { mutableStateOf<Recipe?>(null) }
+    // Шаг диалога по выбранному рецепту. Пока он None, рецепта нет — а
+    // значит, и диалога: после восстановления или удаления рецепт из списка
+    // исчезает, но card остаётся на своём месте, поэтому «что делаем» надо
+    // помнить отдельно от текущей строки списка.
+    var trashStep by remember { mutableStateOf<TrashStep>(TrashStep.None) }
 
     Scaffold(
         modifier = modifier,
@@ -100,7 +106,7 @@ fun TrashScreen(
                     items(deletedRecipes, key = { it.id }) { recipe ->
                         TrashListItem(
                             recipe = recipe,
-                            onClick = { askRestore = recipe },
+                            onClick = { trashStep = TrashStep.Ask(recipe) },
                         )
                     }
                     item { Spacer(Modifier.height(ScDimens.ListEndGap)) }
@@ -109,32 +115,70 @@ fun TrashScreen(
         }
     }
 
-    // Тап по рецепту в корзине — спрашиваем, вернуть ли. Кнопки в столбик,
-    // как у всех диалогов приложения.
-    askRestore?.let { recipe ->
-        ScDialog(onDismissRequest = { askRestore = null }) {
-            Text(
-                text = "Восстановить рецепт?",
-                style = DialogTitle,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Text(
-                text = "Рецепт «${recipe.displayTitle}» вернётся в базу рецептов.",
+    // Тап по рецепту: вернуть или стереть насовсем. Кнопки в столбик, как
+    // у всех диалогов приложения.
+    val asked = (trashStep as? TrashStep.Ask)?.recipe
+    if (asked != null) {
+        ScDialog(onDismissRequest = { trashStep = TrashStep.None }) {
+            DialogText("Что сделать с рецептом?", style = DialogTitle)
+            DialogText(
+                "«${asked.displayTitle}» лежит в корзине. Восстановить его " +
+                    "в базе или удалить окончательно?",
                 style = DialogBody,
-                color = MaterialTheme.colorScheme.onSurface,
             )
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(ScDimens.DialogButtonGap),
             ) {
+                // Мирное действие первым, разрушительное — в середине, отмена
+                // внизу: так до последней кнопки не добраться промахом.
                 TrashDialogButton("Восстановить") {
-                    askRestore = null
-                    onRestore(recipe)
+                    trashStep = TrashStep.None
+                    onRestore(asked)
                 }
-                TrashDialogButton("Отмена") { askRestore = null }
+                TrashDialogButton("Удалить окончательно") {
+                    trashStep = TrashStep.Confirm(asked)
+                }
+                TrashDialogButton("Отмена") { trashStep = TrashStep.None }
             }
         }
     }
+
+    // Окончательное удаление необратимо, поэтому переспрашиваем отдельным
+    // диалогом — тем же приёмом, что очистка базы в «Опциях».
+    val confirmed = (trashStep as? TrashStep.Confirm)?.recipe
+    if (confirmed != null) {
+        ScDialog(onDismissRequest = { trashStep = TrashStep.None }) {
+            DialogText("Удалить окончательно?", style = DialogTitle)
+            DialogText(
+                "Рецепт «${confirmed.displayTitle}» исчезнет из базы насовсем — " +
+                    "вернуть его будет нечем.",
+                style = DialogBody,
+            )
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(ScDimens.DialogButtonGap),
+            ) {
+                TrashDialogButton("Точно удалить") {
+                    trashStep = TrashStep.None
+                    onDeleteForever(confirmed)
+                }
+                TrashDialogButton("Отмена") { trashStep = TrashStep.None }
+            }
+        }
+    }
+}
+
+/**
+ * Где сейчас подтверждение в «Корзине».
+ *
+ * [Ask] — если спрашиваем, что делать с рецептом (вернуть или стереть).
+ * [Confirm] — если дошли до второго вопроса «точно?». [None] — диалогов нет.
+ */
+private sealed interface TrashStep {
+    data object None : TrashStep
+    data class Ask(val recipe: Recipe) : TrashStep
+    data class Confirm(val recipe: Recipe) : TrashStep
 }
 
 /**
@@ -218,6 +262,11 @@ private fun TrashDialogButton(
             text = label,
             style = ScText.buttons,
             color = MaterialTheme.colorScheme.onSurface,
+            // По центру и при переносе на две строки: длинная подпись
+            // («Удалить окончательно») в узком диалоге и на крупном
+            // тексте переносится — без выравнивания вторая строка
+            // прилипла бы к левому краю кнопки.
+            textAlign = TextAlign.Center,
         )
     }
 }

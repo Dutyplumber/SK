@@ -411,7 +411,7 @@ enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
 - `Column` с пунктами имеет `padding(top = ScDimens.DrawerHeaderGap)` — воздух между шапкой и списком.
 - `ScDrawerEntries`: «Старт», «База рецептов», «Новый рецепт» (`under = RecipeBaseKey`), «Опции». Поле `hint` в `DrawerEntry` есть, но не показывается — вернуть подписи = `subtitle = entry.hint`.
 - **`DrawerEntry(key, label, hint, under: NavKey? = null)`** — `under` — экран, который кладётся под запись. Разделы (`under = null`) — `backStack.clear(); add(key)`; «Новый рецепт» — `clear(); add(RecipeBaseKey); add(RecipeEditorKey)` — «назад» ведёт на базу.
-- В самом низу листа — штамп [ScStamp] (две строки: `ANVstudio.SmallyCook` и `2025–<текущий год>`; `ScText.caption` с `lineHeight = fontSize`, `ScStampInk`, по центру, `BottomCenter` в `Box(fillMaxSize)`, `StartFooterPadding`).
+- В самом низу листа — штамп [ScStamp] (две строки: `ANVstudio.SmallyCook` и `2025–<текущий год>`; `ScText.caption` с `lineHeight = fontSize`, `ScStampInk`, по центру, `BottomCenter` в `Box(fillMaxSize)`, `StartFooterPadding`). **Над штампом** — та же колонка `BottomCenter`: отдельно стоящая «Корзина» (`TrashDrawerEntry`, `ScListItem`).
   Внимание: `ModalDrawerSheet` кладёт content в `Column` без `fillMaxHeight` — `weight(1f)`/`fillMaxHeight`/высота от `screenHeightDp` не работают (спейсер схлопывается, подпись 0×0 или на ~40 dp выше низа), поэтому подпись прибита `Alignment.BottomCenter`.
 
 ### Навигация (`App.kt` + `screens/Destination.kt`)
@@ -460,8 +460,9 @@ enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
 - **`showAsm: Flow<Boolean>`** — показывать ли авторские рецепты в базе; по умолчанию `true`.
   `setShowAsm(show)`. Переключатель `+ ASM / − ASM` в шапке «Базы рецептов».
 - **`authorMode: Flow<Boolean>`** — включён ли авторский режим (введён авторский пароль).
-  `setAuthorMode(enabled)`. **Выхода нет** — до переустановки приложения. В режиме
-  новые рецепты получают метку автора, а авторские можно править/удалять.
+  `setAuthorMode(enabled)`. Включается паролем, **выключается кнопкой «Выйти»** в «Опциях»
+  (два подтверждения, `LogoutStep`). В режиме новые рецепты получают метку автора,
+  а авторские можно править/удалять.
 - В `App.kt` всё читается `collectAsState(initial = …)` — DataStore единственный источник правды.
 
 ## База рецептов (CSV, наружный файл)
@@ -543,12 +544,12 @@ enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
   «База рецептов» → `RecipeBaseKey`; `backStack.clear()` — разделы «равны».
 - **Статистика авторской базы на старте** — `AuthorStats` (sealed, 3 состояния), под кнопками
   (`ScText.main`, `onSurfaceVariant`, `StartStatsTop` = 28 dp, `StartStatsLineGap` = 2 dp):
-  - `AuthorStats.Fresh(newCount, changedCount)` — проверка нашла новости: шапка
-    «Авторская база:» (статичная, чтобы было видно, про что цифры) и две строки
-    «Новых: N» / «Изменённых: M»;
-  - `AuthorStats.Unchanged(totalCount)` — новостей нет: одна строка «Всего рецептов: N»
-    (число **всех** рецептов в локальной базе — `recipes.size`, чтобы было ясно, что цифра про
-    свою базу, а не про сервер);
+  - `AuthorStats.Fresh(newCount, changedCount, removedCount)` — проверка нашла новости: шапка
+    «Авторская база:» (статичная) и строки «Новых  N» / «Изменённых  M» / (если > 0)
+    «Удалённых  N». В `Fresh` идёт, когда `added > 0 || changed > 0 || removed > 0`;
+  - `AuthorStats.Unchanged(totalCount)` — новостей нет: две строки — «Всего рецептов: N»
+    (число **всех** живых рецептов в локальной базе — `recipes.count { !it.isDeleted }`)
+    и «Авторская база актуальна»;
   - `AuthorStats.NoConnection` — связаться не удалось (нет сети, таймаут, сервер ответил не 200,
     ответ не похож на базу, CSV не разобрался): одна строка «Нет связи с сервером».
   Цифры — из тихой проверки в `App`: `LaunchedEffect(recipesRepository)` → `AuthorBase.download()` →
@@ -597,7 +598,9 @@ enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
   `key = { it.id }`; зазор между карточками — **`ScDimens.ListItemGap`**
   (свой токен, не общий `ItemGap`); `onClick` → экран рецепта.
 - Фильтрация: категория + поиск + `byAuthor = showAsm || !recipe.isAuthorRecipe`.
-  Пустое состояние — «Ничего не найдено».
+  **Поиск — только по названию** (по категории убрали: «че» находило всю «Прочее»);
+  когда в поиске появляется текст — категория сама сбрасывается на «Все». Поиск идёт по
+  всей базе. Пустое состояние — «Ничего не найдено».
 
 ### «Опции» (`OptionsScreen.kt`)
 
@@ -626,10 +629,10 @@ enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
   приглушает текст).
 - **«Проверить новые»** (`App.kt` → `checkAuthorBase`): `AuthorBase.download()` →
   `recipesRepository.check(csv)` — то же слияние по `id`, но **без записи** (файл и
-  `recipes` целы). Уведомление говорит только про ход («Проверяю новые рецепты…»), а
-  **результат** ложится строкой `checkLabel` в саму карточку — **над** «Посл. обновл.»:
-  «Проверено: 28 рецептов, новых нет» / «Проверено: 28 рецептов, новых: 1
-  [, изменённых: M]» (`checkMessage` + `pluralRecipes`). Строка живёт,
+  `recipes` целы). Окна «Проверяю новые…» нет — ход показывают подпись кнопки и
+  `AuthorBaseBusy`; **результат** ложится строкой `checkLabel` в саму карточку — **над**
+  «Посл. обновл.»: «Проверено: 28 рецептов, новых нет» / «Проверено: 28 рецептов,
+  новых: 1 [, изменённых: M][, удалено: K]» (`checkMessage` + `pluralRecipes`). Строка живёт,
   пока базу не загрузят или не проверят заново (`checkLabel` — `remember` в `App`,
   перезапуск не переживает — это ответ на конкретную проверку). Отказ сети идёт в
   уведомление (как и раньше). `lastAuthorSyncAt` не обновляет.
@@ -657,8 +660,12 @@ enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
 - **Карточка «Авторский режим»**: пока `authorMode = false` — `ScTextField` (пароль,
   `KeyboardType.Password`) + кнопка «Войти»; при верном пароле (`AuthorPassword.isAuthorPassword`)
   → `setAuthorMode(true)` + уведомление «Режим автора включён», иначе — «Неверный пароль».
-  Когда режим включён — вместо поля строка «Режим автора включён» (выйти нельзя).
-  Параметры: `authorMode: Boolean`, `onAuthorPassword: (String) -> Unit` (± `OptionsDestination`).
+  Когда режим включён — строка «Режим автора включён» и кнопка **«Выйти»** → два диалога
+  (`LogoutStep`): «Выйти из авторского режима?» → «Точно не автор?» → `onAuthorLogout`
+  (`setAuthorMode(false)` + «Авторский режим выключен»).
+  Поле пароля чистится при включении (`LaunchedEffect(authorMode)`) и при выходе.
+  Параметры: `authorMode: Boolean`, `onAuthorPassword: (String) -> Unit`,
+  `onAuthorLogout: () -> Unit` (± `OptionsDestination`).
   - **Карточка «Очистка базы»** (последняя в «Опциях», после «Авторского режима»):
   строка «Все рецепты будут удалены из базы.» + кнопка «Очистить базу». По нажатию —
   **двойное подтверждение**, как у удаления рецепта (`ClearStep { None, First, Second }`,
@@ -800,8 +807,10 @@ enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
   Описание отслеживает фокус: `onFocusChanged { descriptionFocused = it.isFocused }` → `focused = descriptionFocused`.
 - **Клавиатура**: `Scaffold.contentWindowInsets = WindowInsets.ime`; `rememberImeVisible()`
   (Compose-состояние `WindowInsets.isImeVisible` — не ViewCompat-листener!); `rememberImeBottomPx()`;
-  `ImplicitBlurOnImeHide(imeVisible) { focusManager.clearFocus() }` — когда клавиатура ушла,
-  фокус снимается, и экран свободно листается вверх вручную.
+  `ImplicitBlurOnImeHide(imeVisible) { focusManager.clearFocus() }` — когда клавиатура ушла
+  (смахнули, «назад»), фокус снимается; перед этим ждёт 120 мс (`IME_HIDE_SETTLE_MILLIS`)
+  и перепроверяет `imeVisible` (`rememberUpdatedState`) — при переходе с поля на поле
+  клавиатура «мигает» на кадр, и без задержки фокус слетал бы (приходилось тапать дважды).
 - **«Сохранить»** — всегда активна: если `draft.canSave` → `ScEditorDialog` «Сохранить рецепт?»
   → `draft.toRecipe()?.let(onSave)`; иначе `ScEditorDialog` «Не все поля заполнены».
   В режиме правки текст диалога «Изменения рецепта … будут записаны в базу», иначе «Рецепт … будет добавлен в базу».
@@ -844,11 +853,11 @@ enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
   токен `ScPlaceholder` = `#B4B4B4`), `placeholderStyle` (роль текста подсказки; по
   умолчанию — как `textStyle`), `textStyle`, `singleLine`, `maxLines`, `enabled`,
   `height`, `keyboardType` (дефолт `Text`), `contentDescription`.
-- **Как рисуется подсказка:** не отдельным `Text`, а тем же `BasicTextField` — пока
-  `value.isEmpty() && !focused`, в поле передаётся `placeholder` (`readOnly = true`),
-  и `textStyle` = `placeholderStyle ?: textStyle`; иначе — `value`.
-  Так у подсказки та же отрисовка вариативного Wix, что и у любого текста
-  приложения (отдельный `Text` с `placeholderStyle` давал тоньше вес).
+- **Как рисуется подсказка:** в `BasicTextField` идёт **настоящее** `value`,
+  подсказку рисует `decorationBox` обычным `Text`
+  (`(placeholderStyle ?: textStyle).copy(color = placeholderColor)`). Раньше подсказка
+  шла в `value` с `readOnly = true` — и при фокусе в тот же кадр переключались `readOnly`
+  и `value`: для `BasicTextField` это перезапуск состояния ввода (клавиатура «моргала»).
   Важно: для идентичного вида в диалоге граммовки `textStyle` = `placeholderStyle` =
   `ScText.listPositions` (одна роль — как в поиске на «Базе рецептов»).
 - **Фокус:** `onFocusChanged` → `focused`; плейсхолдер виден только когда
@@ -889,7 +898,7 @@ enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
 - **Drawer**: «Меню» — `screenTitle`, пункты — `scListItem` (`listPositions`).
 ## Тесты / сборка / CI
 
-- `./gradlew :app:assembleDebug`, `./gradlew :app:testDebugUnitTest` — **101 юнит-тест**, зелёные:
+- `./gradlew :app:assembleDebug`, `./gradlew :app:testDebugUnitTest` — **107 юнит-тестов**, зелёные:
   `RecipeCsvTest`, `RecipeMergeTest`, `RecipeScalerTest`, `RecipeDraftTest`, `RecipePermissionTest`,
   `RecipeCountsTest`, `ScBaseAssetTest`, `RecipeShareTest`, `RecipeShareParseTest`, `TrashModelTest`,
   `AuthorDeletedMergeTest`, `StampTextTest` (+ `ExampleUnitTest`).
@@ -911,8 +920,60 @@ enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
 
 ## Состояние git (на момент паузы)
 
-- **Последний коммит: `25fa884` «Корзина, шаринг рецепта, импорт из буфера, стартовая статистика»**
-  (не запушен). В нём — всё, что делалось после `940b32a` (32 файла, 101 тест):
+- **Последний коммит: `298bda2` «Памятка: итоги 25fa884 (корзина, шаринг, импорт, старт, бэкап)»** (запушен) —
+  только памятка. Всё, что делалось после — в следующем коммите, см. ниже.
+- **Что нового после `25fa884`** (эта сессия, 107 тестов):
+  - **Удаление из корзины насовсем**: `RecipeRepository.deleteForever(id)` — стирает запись
+    из файла целиком, только если она в корзине (`isDeleted`); живой рецепт и неизвестный
+    id не трогает. В `TrashScreen` тап по рецепту открывает `«Что сделать с рецептом?»`:
+    `Восстановить` / `Удалить окончательно` / `Отмена` → второй диалог «Удалить окончательно?»
+    с `Точно удалить` / `Отмена` (`TrashStep { None, Ask(recipe), Confirm(recipe) }`).
+  - **Правила слияния переписаны** (`RecipeMerge.kt`). Авторская база сильнее устройства:
+    авторский рецепт, которого нет в файле или который там «Удалён», пропадает у
+    пользователя (`MergeResult.removed`); если у пользователя он был в корзине — тоже
+    провожается. Свой рецепт пользователя файл не трогает никогда. Бэкап/файл сильнее
+    удаления: рецепт в файле живой, а у пользователя в корзине — он **восстанавливается**,
+    получает `added + addedIds`. «Удалён» из файла, рецепта в базе нет — кладётся
+    **в корзину** с датой из файла (`skipped++`, без метки «новый»); истёкший срок
+    дочистит `purgeTrash` при запуске. `MergeResult.removed` — в `mergeMessage` и `checkMessage`
+    («, удалено: N»).
+  - **Починен fill-down колонки «Удалён»** (`RecipeCsv.decode`): на новом `id` (`ownId.isNotEmpty`)
+    сбрасываются `carriedTitle/Category/Description/Author/DeletedAt`. Раньше один удалённый
+    рецепт в начале файла «заражал» пометкой все следующие — `decode` возвращал 32 удалённых
+    из 32 и проверка авторской базы говорила «0 рецептов, новых нет». Тесты —
+    `deleted_mark_does_not_leak_into_the_next_recipe` / `deleted_mark_stays_within_its_own_recipe`.
+  - **Метки «новый»/«изменён»** ставятся только при загрузке **авторской** базы; снимаются
+    только при открытии рецепта, удалении и «Очистить базу». Новичок из файла с пометкой
+    «Удалён» метки не получает (`skipped`, не `added`). **Проверено, что `App.kt` при файловом
+    импорте метки не трогает** (раньше туда ошибочно добавляли `clearRecipeMarks()` — убрали).
+  - **Поиск по базе**: только по названию (по категории убрали — «че» находило всю
+    категорию «Прочее»). Начал набирать — категория сама сбрасывается на «Все» (`onValueChange`
+    в `RecipeBaseScreen`). Начало справки `BASE_HELP` — «Поиск ищет по названию рецепта».
+  - **Авторский режим**: появился **выход**. В «Опциях» при `authorMode` под «Режим автора
+    включён» — кнопка `Выйти` → два диалога (`LogoutStep`): «Выйти из авторского режима?» →
+    «Точно не автор?» → `onAuthorLogout` → `settings.setAuthorMode(false)` +
+    «Авторский режим выключен». После выхода свои asm-рецепты снова недоступны для правки.
+    Поле пароля чистится: `LaunchedEffect(authorMode) { if (authorMode) password = "" }`
+    и `password = ""` в подтверждении выхода (неверный пароль поле не трогает).
+  - **Старт**: `AuthorStats.Fresh(newCount, changedCount, removedCount = 0)` — третья строка
+    «Удалённых  N» (только если не ноль); в условие `Fresh` добавлен `result.removed > 0`.
+    В `Unchanged` — две строки: «Всего рецептов: N» и «Авторская база актуальна».
+  - **Шторка меню**: «Корзина» убрана из `ScDrawerEntries` и стоит отдельно — внизу шторки
+    над штампом (`TrashDrawerEntry`, `Column(Alignment.BottomCenter)`).
+  - **Поля ввода и клавиатура**: `ScTextField` больше не подсовывает подсказку в `value`
+    (раньше `value = if (showPlaceholder) placeholder else value` + `readOnly = showPlaceholder` —
+    при фокусе переключались `readOnly` и `value`, IME «моргал»): теперь `value` всегда
+    настоящий, подсказку рисует `decorationBox` через `Text`. `ImplicitBlurOnImeHide` ждёт
+    120 мс (`IME_HIDE_SETTLE_MILLIS`) и перепроверяет `imeVisible` через `rememberUpdatedState` —
+    при переходе с поля на поле клавиатура «мигает» и фокус не слетает. Граммовка в редакторе:
+    `keyboardType = KeyboardType.Decimal`.
+  - **«Проверить новые»** больше не показывает окно «Проверяю новые рецепты…» (`report` убран) —
+    ход показывают подпись кнопки «Проверяю…» и `AuthorBaseBusy`.
+  - **Мелочи**: `TrashDialogButton` — `textAlign = TextAlign.Center`.
+  - **Тесты**: 107 (`RecipeCsvTest` +2, `AuthorDeletedMergeTest` 4 новых, `TrashModelTest`
+    `import_restores_a_deleted_recipe_from_the_backup`).
+- **Предыдущий: `25fa884` «Корзина, шаринг рецепта, импорт из буфера, стартовая статистика»**
+  (запушен вместе с памяткой `298bda2`). В нём — всё, что делалось после `940b32a` (32 файла, 101 тест):
   - **Корзина**: `Recipe.deletedAt` + `isDeleted`, колонка `Удалён` в CSV (необязательная
     при чтении — `OptionalColumns`), `TRASH_TTL_MILLIS` = 30 дней; `RecipeRepository.delete`
     ставит пометку, `restore` снимает, `purgeTrash` тихо чистит при запуске (`LaunchedEffect`
@@ -940,8 +1001,10 @@ enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
     сообщение; отдельно «Не выбрана категория».
   - **Тихий бэкап**: `backupQuietly` в `App` — после `add`/`update` (не после удаления)
     перезаписывает `exportUri`, обновляет `lastExportAt`; ошибка → молча сбрасывает `exportUri`.
-  - **Импорт/слияние**: не воскрешает локально удалённое; рецепты, помеченные удалёнными
-    **в самом файле** (автор убрал), не попадают в базу пользователя (`MergeResult.skipped`).
+  - **Импорт/слияние** (см. «Состояние git» — правила переписаны): **бэкап сильнее удаления**
+    (рецепт в файле живой, а у пользователя в корзине — восстанавливается); рецепт,
+    помеченный «Удалён» в файле и отсутствующий в базе — кладётся в корзину с датой
+    из файла (истёкший срок дочистит `purgeTrash`).
   - **CSV**: дубль `id` — блок пропускается целиком (`skippingDuplicate`); шапка с колонкой
     `Удалён`; ассет обновлён.
   - **Опции**: под счётчиками — строка «Всего рецептов: N» (сумма своих и авторских, без удалённых).
@@ -1120,14 +1183,19 @@ enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
   пометку; `purgeTrash(now)` тихо стирает из файла рецепты старше `TRASH_TTL_MILLIS` (30 дней) —
   вызывается в `LaunchedEffect(recipesRepository)` при запуске (рядом с `load()`).
 - Выдача (`RecipeBaseScreen`), счётчики «Опций» и стартовая статистика исключают `isDeleted`.
-- `mergeRecipes`: удалённый рецепт импортом не воскрешается (файл его не возвращает).
-- **Удалённый в самом файле** (`Recipe.isDeleted`, колонка «Удалён» в авторской базе) —
-  в базу пользователя не попадает ни живыми, ни в корзину (`MergeResult.skipped`);
-  локальную живую запись не трогает, а локально лежащий в корзине — не восстанавливает.
-  `AuthorDeletedMergeTest` (3 теста).
+- `mergeRecipes` (см. «Состояние git» — правила переписаны): **бэкап сильнее удаления** —
+  живой рецепт из файла возвращает рецепт из корзины (`added`, в `addedIds`). **Авторская
+  база сильнее устройства**: авторский рецепт, которого в файле нет или который там
+  «Удалён», у пользователя пропадает (`MergeResult.removed`). Свой рецепт пользователя
+  файл не трогает никогда.
+- **Удалённый в самом файле** (`Recipe.isDeleted`, колонка «Удалён»): если рецепта в базе
+  нет — кладётся **в корзину** с датой из файла (`skipped++`, без метки «новый»);
+  истёкший срок дочистит `purgeTrash`. Живую локальную авторскую запись — удаляет,
+  свой рецепт пользователя не трогает. `AuthorDeletedMergeTest` (4 теста).
 - **`TrashScreen` / `TrashKey`** — отдельный экран (без фильтров и поиска): список удалённых
-  `ScListItem`, тап → `ScDialog` «Восстановить рецепт?» с «Восстановить» / «Отмена».
-  Пункт `Корзина` в шторке меню (`DrawerEntry(TrashKey, …)`), раздел — стек заменяется.
+  `ScListItem`; тап → диалог «Что сделать с рецептом?» с `Восстановить` / `Удалить окончательно` /
+  `Отмена`; «Удалить окончательно» ведёт на переспрос `Точно удалить` → `deleteForever`.
+  Пункт `Корзина` в шторке — отдельно от разделов, внизу над штампом (`TrashDrawerEntry`).
 - CSV: `COL_DELETED = "Удалён"` последняя в `Columns`, `OptionalColumns` — файлы без неё
   читаются как раньше; шапка ассета обновлена. `TrashModelTest` (4 теста, итого 98).
 - **«Назад» из разделов** вёл в пустой стек → выход на рабочий стол. Теперь разделы

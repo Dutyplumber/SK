@@ -17,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -71,6 +72,13 @@ enum class AuthorBaseBusy { None, Check, Download }
 private enum class ClearStep { None, First, Second }
 
 /**
+ * Шаг подтверждения выхода из авторского режима: два вопроса, как у
+ * очистки базы. Первый называет последствия, второй переспрашивает.
+ * Всё закрывается через [None].
+ */
+private enum class LogoutStep { None, First, Second }
+
+/**
  * «Опции» — настройки приложения.
  *
  * Верстка повторяет экран базы рецептов: та же шапка, та же карточка, те же
@@ -109,15 +117,28 @@ fun OptionsScreen(
     onMenuClick: () -> Unit = {},
     authorMode: Boolean = false,
     onAuthorPassword: (String) -> Unit = {},
+    // Выйти из авторского режима (после подтверждения) — App снимает
+    // authorMode в настройках.
+    onAuthorLogout: () -> Unit = {},
     onClearDatabase: () -> Unit = {},
 ) {
     // Что ввёл пользователь в поле «Авторский».
     var password by remember { mutableStateOf("") }
+    // Режим включился (пароль принят) — поле чистится: пароль больше не
+    // нужен, а держать его в поле нельзя — после выхода из режима он стоял
+    // бы там готовым к повторному входу в один тап.
+    LaunchedEffect(authorMode) {
+        if (authorMode) password = ""
+    }
     // Очистка базы необратима, поэтому спрашивает дважды — как удаление
     // рецепта на «Рецепте»: первый вопрос называет последствия, второй
     // переспрашивает. Здесь только шаг диалога: саму очистку делает App,
     // экран о хранилище ничего не знает.
     var clearStep by remember { mutableStateOf(ClearStep.None) }
+    // Выход из авторского режима тоже спрашивает дважды: без пароля
+    // авторские рецепты снова становятся неприкосновенными — правки,
+    // удаление и создание авторских рецептов отключаются.
+    var logoutStep by remember { mutableStateOf(LogoutStep.None) }
     Scaffold(
         modifier = modifier,
         containerColor = Color.Transparent,
@@ -325,11 +346,19 @@ fun OptionsScreen(
                     Spacer(Modifier.height(0.dp))
 
                     if (authorMode) {
-                        // Режим уже включён и не выключается (до переустановки).
+                        // Режим включён: та же строка и кнопка «Выйти» —
+                        // на случай проверок и неполадок: выйти из режима
+                        // обратно в обычного пользователя.
                         Text(
                             text = "Режим автора включён",
                             style = ScText.main,
                             color = MaterialTheme.colorScheme.onSurface,
+                        )
+
+                        DatabaseButton(
+                            label = "Выйти",
+                            onClick = { logoutStep = LogoutStep.First },
+                            modifier = Modifier.fillMaxWidth(),
                         )
                     } else {
                         ScTextField(
@@ -417,6 +446,46 @@ fun OptionsScreen(
                     onClearDatabase()
                 },
                 dismiss = "Отмена" to { clearStep = ClearStep.None },
+            )
+        }
+    }
+
+    // Выход из авторского режима — тоже два вопроса: сначала говорим,
+    // что изменится, потом переспрашиваем — одним тапом авторский пароль
+    // не потерять.
+    when (logoutStep) {
+        LogoutStep.None -> Unit
+        LogoutStep.First -> ScDialog(onDismissRequest = { logoutStep = LogoutStep.None }) {
+            DialogText("Выйти из авторского режима?", style = DialogTitle)
+            DialogText(
+                "Вы больше не сможете править и удалять авторские рецепты, " +
+                    "а новые рецепты будут сохраняться как ваши собственные.",
+                style = DialogBody,
+            )
+            DialogButtons(
+                // Не выходит: переходит ко второму, окончательному вопросу.
+                confirm = "Выйти" to { logoutStep = LogoutStep.Second },
+                dismiss = "Отмена" to { logoutStep = LogoutStep.None },
+            )
+        }
+        LogoutStep.Second -> ScDialog(onDismissRequest = { logoutStep = LogoutStep.None }) {
+            DialogText("Точно не автор?", style = DialogTitle)
+            DialogText(
+                "Авторский режим выключится. Вернуть его можно будет только " +
+                    "повторным вводом пароля.",
+                style = DialogBody,
+            )
+            DialogButtons(
+                confirm = "Точно выйти" to {
+                    logoutStep = LogoutStep.None
+                    // Пароль в поле больше не нужен: человек вышел из
+                    // режима — иначе при следующем заходе на «Опции»
+                    // поле стояло бы заполненным, готовым к повторному
+                    // входу в один тап.
+                    password = ""
+                    onAuthorLogout()
+                },
+                dismiss = "Отмена" to { logoutStep = LogoutStep.None },
             )
         }
     }

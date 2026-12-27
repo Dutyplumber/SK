@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -71,24 +72,19 @@ fun ScTextField(
     // Пока поле в фокусе, подсказка убирается: как у M3-поля — она не мешает
     // набирать и не путается с пустым значением.
     var focused by remember { mutableStateOf(false) }
-    // Подсказка рисуется самим текстовым полем, а не отдельным `Text`:
-    // только так у неё гарантированно та же толщина и отрисовка вариативного
-    // шрифта, что и у любого другого текста приложения (у отдельного `Text`
-    // с `placeholderStyle` вес оказывался тоньше).
     val showPlaceholder = value.isEmpty() && !focused && placeholder != null
-    val effectiveStyle = if (showPlaceholder) {
-        (placeholderStyle ?: textStyle).copy(color = placeholderColor)
-    } else {
-        textStyle.copy(color = MaterialTheme.colorScheme.onSurface)
-    }
+    val effectiveStyle = textStyle.copy(color = MaterialTheme.colorScheme.onSurface)
 
     BasicTextField(
-        // Пока подсказка видна, вводимый текст — это он и есть: строку рисует
-        // тот же BasicTextField, и вводить в него нельзя (readOnly).
-        value = if (showPlaceholder) placeholder else value,
-        onValueChange = { if (!showPlaceholder) onValueChange(it) },
+        // В поле всегда идёт НАСТОЯЩЕЕ значение. Подсказка рисуется в
+        // decorationBox отдельным текстом, а не подсовывается в value
+        // (раньше подсказка шла в value с readOnly = true — и при получении
+        // фокуса он переключался на false в тот же кадр: для BasicTextField
+        // это перезапуск состояния ввода, из-за которого клавиатура
+        // «моргала» и набранный текст терялся).
+        value = value,
+        onValueChange = onValueChange,
         enabled = enabled,
-        readOnly = showPlaceholder,
         singleLine = singleLine,
         maxLines = maxLines,
         textStyle = effectiveStyle,
@@ -110,6 +106,15 @@ fun ScTextField(
                     .scFieldWindow(),
                 contentAlignment = Alignment.CenterStart,
             ) {
+                // Подсказка — обычным `Text` поверх пустого поля; пока она
+                // видна, поле в фокусе ещё не было, так что курсора под ней
+                // быть не может.
+                if (placeholder != null && showPlaceholder) {
+                    Text(
+                        text = placeholder,
+                        style = (placeholderStyle ?: textStyle).copy(color = placeholderColor),
+                    )
+                }
                 innerTextField()
             }
         },

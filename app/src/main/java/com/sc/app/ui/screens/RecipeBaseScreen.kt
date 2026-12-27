@@ -106,9 +106,11 @@ fun RecipeBaseScreen(
             // отдельном экране «Корзина».
             if (recipe.isDeleted) return@filter false
             val byCategory = (category == AllCategories) || (recipe.category == category)
-            val byQuery = query.isBlank() ||
-                recipe.title.contains(query, ignoreCase = true) ||
-                recipe.category.contains(query, ignoreCase = true)
+            // Ищем только по названию. Раньше в поиск входила ещё и категория —
+            // и «че» находило всю категорию «Прочее» (Майонез, Пельменное
+            // тесто, Розжиг…): категория у них одна на всех, а человек искал
+            // рецепт. Категория и так есть отдельной строкой-фильтром.
+            val byQuery = query.isBlank() || recipe.title.contains(query, ignoreCase = true)
             // Выключенный переключатель Оставляет только рецепты пользователя.
             val byAuthor = showAsm || !recipe.isAuthorRecipe
             byCategory && byQuery && byAuthor
@@ -150,7 +152,16 @@ fun RecipeBaseScreen(
                 // Поиск — «поиск по вводу»
                 ScTextField(
                     value = query,
-                    onValueChange = { query = it },
+                    onValueChange = {
+                        query = it
+                        // Начал набирать — ищем по всей базе: выбранная
+                        // категория сбрасывается на «Все». Иначе поиск шёл бы
+                        // только внутри категории, и человек не понимал бы,
+                        // почему рецепт не находится.
+                        if (it.isNotEmpty() && category != AllCategories) {
+                            category = AllCategories
+                        }
+                    },
                     // Набранный текст использует роль названия строки — на
                     // ступень крупнее плейсхолдера, чтобы введённое читалось
                     // первым.
@@ -262,7 +273,7 @@ fun RecipeBaseScreen(
  * рецепта. Каждый абзац — с новой строки: диалог читается без оформления.
  */
 private const val BASE_HELP =
-    "Поиск ищет по названию рецепта и по категории. Вводите и увидите. :)\n\n" +
+    "Поиск ищет по названию рецепта. Вводите и увидите. :)\n\n" +
         "Ниже поиска — строка «Категория:». Нажмите на неё и выберите нужный " +
         "раздел — база покажет только его рецепты. Назад — на «Все».\n\n" +
         "В шапке после «База рецептов» стоит «плюс ASM». " +
