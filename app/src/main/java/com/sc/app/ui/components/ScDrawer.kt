@@ -3,6 +3,7 @@ package com.sc.app.ui.components
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -10,47 +11,44 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.Image
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.res.painterResource
-import com.sc.app.R
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.activity.compose.BackHandler
 import androidx.compose.material3.DrawerState
 import androidx.compose.material3.DrawerValue
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
-import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.activity.compose.BackHandler
 import androidx.navigation3.runtime.NavKey
+import com.sc.app.R
 import com.sc.app.ui.screens.OptionsKey
 import com.sc.app.ui.screens.RecipeBaseKey
 import com.sc.app.ui.screens.RecipeEditorKey
 import com.sc.app.ui.screens.StartKey
+import com.sc.app.ui.screens.TrashKey
 import com.sc.app.ui.theme.ScDimens
 import com.sc.app.ui.theme.ScElevationRaised
 import com.sc.app.ui.theme.ScGradientBottomLight
 import com.sc.app.ui.theme.ScGradientTopLight
-import com.sc.app.ui.theme.ScText
 import kotlinx.coroutines.launch
 
 /**
@@ -72,11 +70,16 @@ data class DrawerEntry(
 /** Записи навигационной шторки приложения. */
 val ScDrawerEntries = listOf(
     DrawerEntry(StartKey, "Старт", "Главный экран"),
-    DrawerEntry(RecipeBaseKey, "База рецептов", "Поиск и категории"),
+    // Разделы кладутся поверх «Старта»: тогда «назад» с них ведёт на
+    // «Старт», а не в пустой стек (иначе приложение вылетало бы на рабочий
+    // стол).
+    DrawerEntry(RecipeBaseKey, "База рецептов", "Поиск и категории", under = StartKey),
     // «Новый рецепт» — действие с базы, поэтому кладётся на неё: «назад» с
     // редактора возвращает к списку рецептов.
     DrawerEntry(RecipeEditorKey(), "Новый рецепт", "Добавить в базу", under = RecipeBaseKey),
-    DrawerEntry(OptionsKey, "Опции", "Размер текста"),
+    DrawerEntry(OptionsKey, "Опции", "Размер текста", under = StartKey),
+    // «Корзина» — раздел, как и «Опции».
+    DrawerEntry(TrashKey, "Корзина", "Удалённые рецепты", under = StartKey),
 )
 
 /**
@@ -136,23 +139,30 @@ fun ScNavigationDrawer(
             )
         }
 
+        // Скругление справа и сверху, и снизу — то же, что у карточек
+        // ([ScDimens.CardRadius]). Раньше здесь было 20 dp; теперь одна форма
+        // на все приподнятые поверхности приложения.
+        val drawerShape = RoundedCornerShape(topEnd = ScDimens.CardRadius, bottomEnd = ScDimens.CardRadius)
+
         ModalDrawerSheet(
             // Прозрачный контейнер: шторка сама красит свой градиент сверху
             // вниз ниже — как фон любого экрана.
             drawerContainerColor = Color.Transparent,
-            // Скругление на обоих концах: дефолтная форма M3 скругляет только
-            // правые углы, из-за чего шторка упиралась в край экрана
-            // сверху и снизу.
-            drawerShape = RoundedCornerShape(topEnd = 20.dp, bottomEnd = 20.dp),
+            drawerShape = drawerShape,
             // Не шире двух третей экрана, и та же тень, что у любой другой
             // приподнятой поверхности в приложении.
             //
-            // Именно `statusBarsPadding()` делает видимым скругление справа
-            // сверху: без него шторка начинается с y = 0, и статус-бар
-            // полностью закрывает угол.
+            // `statusBarsPadding()` делает видимым скругление справа сверху:
+            // без него шторка начинается с y = 0, и статус-бар закрывает угол.
+            // Он же спускает лист вниз, поэтому нижняя кромка уходила за край
+            // экрана (за системную навигацию) — скругление снизу было не видно.
+            // Лечится парой: сам лист поднимается на `navigationBarsPadding()`
+            // (на время анимации выезда `ModalDrawerSheet` вместе с ним), а
+            // внутри он всё равно тянется до самого низа — `fillMaxSize`.
             modifier = Modifier
                 .fillMaxWidth(DrawerWidthFraction)
                 .statusBarsPadding()
+                .navigationBarsPadding()
                 .graphicsLayer {
                     // Выезд от левого края: при progress 0 шторка полностью
                     // за экраном, при 1 — на месте.
@@ -160,10 +170,10 @@ fun ScNavigationDrawer(
                 }
                 .shadow(
                     elevation = ScElevationRaised,
-                    shape = RoundedCornerShape(topEnd = 20.dp, bottomEnd = 20.dp),
+                    shape = drawerShape,
                     clip = false,
                 )
-                .clip(RoundedCornerShape(topEnd = 20.dp, bottomEnd = 20.dp))
+                .clip(drawerShape)
                 .background(
                     Brush.verticalGradient(
                         listOf(ScGradientTopLight, ScGradientBottomLight),
@@ -178,27 +188,22 @@ fun ScNavigationDrawer(
             // прибивает её к реальному нижнему краю шторки, какой бы высота ни была.
             Box(modifier = Modifier.fillMaxSize()) {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    // Шапка шторки: заголовок прибит к левому краю, логотип
-                    // выдавлен к правому — логотип и есть визуальный якорь
-                    // панели.
+                    // Шапка шторки — только логотип, у левого края: слова «Меню»
+                    // нет, и логотип встал на его место, он и есть якорь панели.
+                    // Чуть отступаем от самого края: вплотную к скруглённой кромке
+                    // логотип сливается с ней, воздух делает его заметнее.
+                    val logoStart = ScDimens.ScreenPadding + ScDimens.DrawerLogoInset
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(
-                                start = ScDimens.ScreenPadding,
+                                start = logoStart,
                                 end = ScDimens.ScreenPadding,
                                 top = ScDimens.CardPaddingV,
                                 bottom = ScDimens.SectionGap,
                             ),
                     ) {
-                        Text(
-                            text = "     Меню",
-                            style = ScText.screenTitle,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        // Выдавливает логотип до самого правого края шторки.
-                        Spacer(Modifier.weight(1f))
                         Image(
                             painter = painterResource(R.drawable.sclogo),
                             contentDescription = null,

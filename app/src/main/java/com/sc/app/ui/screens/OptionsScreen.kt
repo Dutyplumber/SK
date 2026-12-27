@@ -15,11 +15,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,7 +34,7 @@ import com.sc.app.ui.components.DialogButtons
 import com.sc.app.ui.components.DialogText
 import com.sc.app.ui.components.DialogTitle
 import com.sc.app.ui.components.ScDialog
-import com.sc.app.ui.components.ScSnackbar
+import com.sc.app.ui.components.ScNoticeDialog
 import com.sc.app.ui.components.ScTextField
 import com.sc.app.ui.components.ScTopAppBar
 import com.sc.app.ui.theme.ScCard
@@ -84,12 +81,13 @@ fun OptionsScreen(
     modifier: Modifier = Modifier,
     textScale: TextScaleStep = TextScaleStep.Default,
     onTextScaleChange: (TextScaleStep) -> Unit = {},
+    // Уведомление о том, что сейчас происходит с базой: «База выгружена»,
+    // «Ошибка файла…». Показывается диалогом с одной кнопкой «OK».
     databaseStatus: DatabaseStatus? = null,
-    // Сообщение отжило своё: экран говорит App, что его можно гасить.
-    // Иначе статус останется в App до следующего события, и при возврате
-    // на «Опции» (экран пересоздаётся) то же сообщение всплыло бы снова.
+    // Уведомление прочитано (кнопка «OK» или тап снаружи): App гасит статус,
+    // иначе при возврате на «Опции» (экран пересоздаётся) оно всплыло бы снова.
     // id — чтобы гасился ровно тот статус, который показали: новое событие
-    // могло уже перезаписать его, пока старое крутилось в снекбаре.
+    // могло уже перезаписать его.
     onDatabaseStatusShown: (Long) -> Unit = {},
     lastExportLabel: String? = null,
     // Сколько в базе своих и сколько авторских рецептов — счётчики под
@@ -120,31 +118,9 @@ fun OptionsScreen(
     // переспрашивает. Здесь только шаг диалога: саму очистку делает App,
     // экран о хранилище ничего не знает.
     var clearStep by remember { mutableStateOf(ClearStep.None) }
-    // Результаты выгрузки/загрузки всплывают сообщением внизу экрана вместо
-    // строки текста на карточке.
-    //
-    // Ключ — id события, а не текст: две выгрузки подряд говорят одно и то же,
-    // и неизменный ключ проглотил бы второе сообщение.
-    val snackbarHostState = remember { SnackbarHostState() }
-    LaunchedEffect(databaseStatus?.id) {
-        val status = databaseStatus ?: return@LaunchedEffect
-        try {
-            snackbarHostState.showSnackbar(status.message)
-        } finally {
-            // Гасим показанное: снекбар ушёл (или человек ушёл с экрана) —
-            // второй раз показывать его нечего. Новый статус с другим id
-            // не пострадает — App сверит id.
-            onDatabaseStatusShown(status.id)
-        }
-    }
-
     Scaffold(
         modifier = modifier,
         containerColor = Color.Transparent,
-        // Сообщение — уведомление, а не часть страницы: используется общий
-        // вид приложения ([ScSnackbar] — белая карточка с тенью), а не тёмная
-        // инверсная поверхность M3, которая была бы самым тёмным на экране.
-        snackbarHost = { SnackbarHost(snackbarHostState, snackbar = { ScSnackbar(it) }) },
         topBar = {
             ScTopAppBar(
                 title = "Опции",
@@ -229,6 +205,11 @@ fun OptionsScreen(
 
                     // Счётчики базы стоят сразу под заголовком: это справка о том,
                     // что в базе сейчас лежит, а не итог действий с файлом.
+                    // Сначала общее число рецептов, потом разбивка на своих
+                    // и авторских.
+                    if ((ownCount != null) && (authorCount != null)) {
+                        CounterLine(text = "Всего рецептов: ${ownCount + authorCount}")
+                    }
                     if (ownCount != null) {
                         CounterLine(text = "Своих рецептов: $ownCount")
                     }
@@ -438,6 +419,17 @@ fun OptionsScreen(
                 dismiss = "Отмена" to { clearStep = ClearStep.None },
             )
         }
+    }
+
+    // Сообщение о судьбе базы — не снекбар внизу между кнопок (его легко не
+    // заметить), а такое же предупреждение, как остальные в приложении: одно
+    // сообщение и кнопка «OK». Пока висит, затемняет экран; статус живёт в App
+    // и гасится этой же кнопкой, чтобы при возврате на «Опции» не всплыл снова.
+    databaseStatus?.let { status ->
+        ScNoticeDialog(
+            text = status.message,
+            onClose = { onDatabaseStatusShown(status.id) },
+        )
     }
 }
 

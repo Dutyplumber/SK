@@ -1,6 +1,7 @@
 package com.sc.app
 
 import com.sc.app.ui.model.Ingredient
+import com.sc.app.ui.model.IngredientDraft
 import com.sc.app.ui.model.Recipe
 import com.sc.app.ui.model.RecipeDraft
 import org.junit.Assert.assertEquals
@@ -73,6 +74,43 @@ class RecipeDraftTest {
     fun an_empty_draft_is_not_savable() {
         assertNull(RecipeDraft().toRecipe())
         assertTrue(RecipeDraft().isPristine)
+    }
+
+    @Test
+    fun a_recipe_without_description_can_be_saved() {
+        // Описание необязательно: рецепт с названием, категорией и одним
+        // ингредиентом сохраняется и с пустым описанием.
+        val draft = RecipeDraft(
+            title = "Блины",
+            category = "Завтраки",
+            ingredients = listOf(
+                IngredientDraft(name = "Мука", amount = "250", unit = "г"),
+            ),
+        )
+
+        assertTrue(draft.canSave)
+        val saved = draft.toRecipe()
+        assertEquals("Блины", saved?.title)
+        assertEquals("", saved?.description)
+    }
+
+    @Test
+    fun without_title_or_category_or_ingredient_it_is_not_savable() {
+        val full = RecipeDraft(
+            title = "Блины",
+            category = "Завтраки",
+            ingredients = listOf(
+                IngredientDraft(name = "Мука", amount = "250", unit = "г"),
+            ),
+        )
+
+        assertNull(full.copy(title = " ").toRecipe())
+        assertNull(full.copy(category = null).toRecipe())
+        assertNull(full.copy(ingredients = emptyList()).toRecipe())
+        assertNull(
+            full.copy(ingredients = listOf(IngredientDraft(name = "", amount = "", unit = "г")))
+                .toRecipe(),
+        )
     }
 
     @Test

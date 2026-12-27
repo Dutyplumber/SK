@@ -20,17 +20,17 @@ import com.sc.app.ui.theme.TextScaleStep
  */
 @Composable
 fun StartDestination(
-    lastRecipeTitle: String?,
     onRecipeBaseClick: () -> Unit,
-    onRecipeClick: () -> Unit,
-    onOptionsClick: () -> Unit,
+    onNewRecipeClick: () -> Unit,
+    onMenuClick: () -> Unit,
+    stats: AuthorStats?,
     modifier: Modifier = Modifier,
 ) = StartScreen(
     modifier = modifier,
-    lastRecipeTitle = lastRecipeTitle,
     onRecipeBaseClick = onRecipeBaseClick,
-    onRecipeClick = onRecipeClick,
-    onOptionsClick = onOptionsClick,
+    onNewRecipeClick = onNewRecipeClick,
+    onMenuClick = onMenuClick,
+    stats = stats,
 )
 
 @Composable
@@ -164,4 +164,22 @@ fun RecipeEditorDestination(
     copyOfRecipe = copyOfRecipe,
     nameTaken = nameTaken,
     onNameTakenShown = onNameTakenShown,
+)
+
+/**
+ * «Корзина» — список удалённых рецептов с восстановлением. Обёртка, как у
+ * остальных экранов: [com.sc.app.ui.App] не знает про экран корзины,
+ * кроме этого вызова.
+ */
+@Composable
+fun TrashDestination(
+    deletedRecipes: List<Recipe>,
+    onBackClick: () -> Unit,
+    onRestore: (Recipe) -> Unit,
+    modifier: Modifier = Modifier,
+) = TrashScreen(
+    modifier = modifier,
+    deletedRecipes = deletedRecipes,
+    onBackClick = onBackClick,
+    onRestore = onRestore,
 )

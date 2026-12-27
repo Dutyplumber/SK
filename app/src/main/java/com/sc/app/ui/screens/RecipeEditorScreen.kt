@@ -33,13 +33,15 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -58,6 +60,7 @@ import com.sc.app.ui.components.ScDashedDivider
 import com.sc.app.ui.components.ScDialog
 import com.sc.app.ui.components.ScTextField
 import com.sc.app.ui.components.ScTopAppBar
+import com.sc.app.ui.components.ScTopBarAction
 import com.sc.app.ui.components.rememberImeBottomPx
 import com.sc.app.ui.components.rememberImeVisible
 import com.sc.app.ui.components.scBringCursorIntoView
@@ -68,7 +71,9 @@ import com.sc.app.ui.model.RecipeCategories
 import com.sc.app.ui.model.RecipeDraft
 import com.sc.app.ui.model.RecipeUnits
 import com.sc.app.ui.model.filterAmountInput
+import com.sc.app.ui.model.parseSharedRecipe
 import com.sc.app.ui.theme.ScBevelDarkAlphaFab
+import kotlinx.coroutines.launch
 import com.sc.app.ui.theme.ScBevelLightAlphaFab
 import com.sc.app.ui.theme.ScBevelWidthFab
 import com.sc.app.ui.theme.ScCard
@@ -148,12 +153,22 @@ fun RecipeEditorScreen(
     // Форма не дозаполнена — показываем вместо всего диалога «Не все поля
     // заполнены».
     var incomplete by remember { mutableStateOf(value = false) }
+    // В названии остался авторский префикс (asm) — своё предупреждение:
+    // сказать «не все поля заполнены» было бы неправдой, поля-то как раз есть.
+    var authorMarkInTitle by remember { mutableStateOf(value = false) }
+    // Не выбрана категория — тоже своё сообщение: место пустое и не всегда
+    // очевидно, что без него сохранение не пройдёт.
+    var categoryMissing by remember { mutableStateOf(value = false) }
 
     // «Отмена» — стрелка назад в шапке и системный back; оба идут через
     // одну функцию: спрашиваем подтверждение, если в форме что-то уже
     // набрано (или изменено относительно исходного рецепта), чтобы не терять ввод.
     val cancel: () -> Unit = {
-        if (!edited) onBackClick() else confirmDiscard = true
+        if (!edited) {
+            onBackClick()
+        } else {
+            confirmDiscard = true
+        }
     }
     // Системный back — тот же путь, что у стрелки в шапке. enabled = true
     // всегда: даже на пустой форме мы сами вызываем onBackClick, иначе
@@ -202,6 +217,33 @@ fun RecipeEditorScreen(
     // перестроении и экран не поднимается вверх вручную.
     ImplicitBlurOnImeHide(imeVisible = imeVisible) { focusManager.clearFocus() }
 
+    // «Вставить»: взять текст рецепта из буфера (то, что пришло через
+    // «Поделиться») и разобрать его в форму. Пустой буфер — не падение и не
+    // тишина: говорим «Буфер обмена пуст».
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    var pasteFailed by remember { mutableStateOf(value = false) }
+    val pasteFromClipboard: () -> Unit = {
+        scope.launch {
+            val text = clipboard.getClipEntry()
+                ?.clipData
+                ?.getItemAt(0)
+                ?.coerceToText(context)
+                ?.toString()
+                .orEmpty()
+            if (text.isBlank()) {
+                pasteFailed = true
+                return@launch
+            }
+            // Вставка заменяет форму целиком: это «вставить рецепт», а не
+            // «добавить строчку».
+            val pasted = parseSharedRecipe(text)
+            draft = pasted
+            descriptionValue = TextFieldValue(pasted.description)
+        }
+    }
+
     Scaffold(
         modifier = modifier,
         containerColor = Color.Transparent,
@@ -214,9 +256,21 @@ fun RecipeEditorScreen(
             ScTopAppBar(
                 title = if (isEdits) "Редактировать рецепт" else "Новый рецепт",
                 onBackClick = cancel,
+                // «Вставить» — иконка-действие справа в шапке, как карандаш /
+                // копия / корзина на «Рецепте». Только у нового рецепта:
+                // в правке вставка затёрла бы рецепт, который уже есть.
+                actions = {
+                    if (!isEdits) {
+                        ScTopBarAction(
+                            painter = painterResource(R.drawable.sc_ic_paste),
+                            contentDescription = "Вставить рецепт",
+                            onClick = pasteFromClipboard,
+                        )
+                    }
+                },
             )
         },
-        // Две круглые кирпичные кнопки в нижнем углу, одна над другой:
+        // Круглые кирпичные кнопки в нижнем углу, одна над другой:
         // «Сохранить» — основная, «плюс» — добавить ингредиент.
         floatingActionButton = {
             Column(
@@ -232,7 +286,15 @@ fun RecipeEditorScreen(
                     )
                 }
                 SaveFab {
-                    if (draft.canSave) confirmSave = true else incomplete = true
+                    if (draft.hasAuthorSuffix) {
+                        authorMarkInTitle = true
+                    } else if (draft.category == null) {
+                        categoryMissing = true
+                    } else if (draft.canSave) {
+                        confirmSave = true
+                    } else {
+                        incomplete = true
+                    }
                 }
             }
         },
@@ -405,6 +467,7 @@ fun RecipeEditorScreen(
         ScEditorDialog(
             title = "Отменить изменения?",
             body = "Введённые данные не сохранятся.",
+            // Тап снаружи / «назад» в диалоге — то же, что «Продолжить»: остаёмся.
             onDismissRequest = { confirmDiscard = false },
             confirm = "Выйти" to {
                 confirmDiscard = false
@@ -420,9 +483,33 @@ fun RecipeEditorScreen(
     if (incomplete) {
         ScEditorDialog(
             title = "Не все поля заполнены",
-            body = "Заполните название, категорию, описание, ингредиенты.",
+            // Описание не в списке: оно необязательно, рецепт без него
+            // сохранится (см. RecipeDraft.toRecipe).
+            body = "Заполните название, категорию и хотя бы один ингредиент.",
             onDismissRequest = { incomplete = false },
             confirm = "Понятно" to { incomplete = false },
+        )
+    }
+
+    // В названии остался авторский префикс — говорим именно про него:
+    // «не все поля заполнены» было бы неправдой.
+    if (authorMarkInTitle) {
+        ScEditorDialog(
+            title = "Авторский префикс в названии",
+            body = "Удалите из названия авторский префикс (asm), чтобы сохранить рецепт.",
+            onDismissRequest = { authorMarkInTitle = false },
+            confirm = "Понятно" to { authorMarkInTitle = false },
+        )
+    }
+
+    // Не выбрана категория — говорим именно про неё: без неё рецепт не
+    // сохранить, а поле пустое и не всегда заметно.
+    if (categoryMissing) {
+        ScEditorDialog(
+            title = "Не выбрана категория",
+            body = "Выберите категорию рецепта, чтобы его можно было сохранить.",
+            onDismissRequest = { categoryMissing = false },
+            confirm = "Понятно" to { categoryMissing = false },
         )
     }
 
@@ -442,6 +529,17 @@ fun RecipeEditorScreen(
                 draft.toRecipe()?.let(onSave)
             },
             dismiss = "Отмена" to { confirmSave = false },
+        )
+    }
+
+    // Буфер обмена пуст или в нём не текст — «Вставить» ничего не сделает,
+    // но и молчать не должно: человек должен понять, почему поле не заполнилось.
+    if (pasteFailed) {
+        ScEditorDialog(
+            title = "Нечего вставлять",
+            body = "Скопируйте текст рецепта и попробуйте снова.",
+            onDismissRequest = { pasteFailed = false },
+            confirm = "Понятно" to { pasteFailed = false },
         )
     }
 

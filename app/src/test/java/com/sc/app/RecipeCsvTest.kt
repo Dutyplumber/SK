@@ -33,7 +33,7 @@ class RecipeCsvTest {
     fun header_has_all_columns_in_order() {
         assertEquals(
             "id,Название рецепта,Категория,Ингредиент,Граммовка," +
-                "Единица измерения,Описание рецепта,Автор",
+                "Единица измерения,Описание рецепта,Автор,Удалён",
             RecipeCsv.Header,
         )
     }
@@ -119,8 +119,9 @@ class RecipeCsvTest {
         // В первой строке есть id, название, категория, описание и автор.
         assertTrue(rows[1].startsWith("abc123def456,Блины,Завтраки,Молоко,500,мл"))
         // В остальных — только колонки ингредиента, без повторов.
-        assertEquals(",,,Мука,250,г,,", rows[2])
-        assertEquals(",,,Яйцо,2,шт,,", rows[3])
+        // Колонок теперь девять (добавилась «Удалён»), значит восемь запятых.
+        assertEquals(",,,Мука,250,г,,,", rows[2])
+        assertEquals(",,,Яйцо,2,шт,,,", rows[3])
     }
 
     @Test
@@ -135,7 +136,7 @@ class RecipeCsvTest {
         val csv = RecipeCsv.encode(listOf(blini.copy(author = true)))
         val rows = csv.removePrefix("\uFEFF").split("\r\n").filter { it.isNotBlank() }
 
-        assertTrue(rows[1].endsWith(",asm"))
+        assertTrue(rows[1].endsWith(",asm,"))
         assertTrue(rows[2].endsWith(",,"))
     }
 
@@ -169,9 +170,11 @@ class RecipeCsvTest {
 
     @Test
     fun decode_merges_ingredient_rows_into_one_recipe() {
+        // Строки-продолжения рецепта: свой id — только в первой строке
+        // (fill down), в остальных ячейка id пустая.
         val csv = RecipeCsv.Header + "\r\n" +
             "a1,Блины,Завтраки,Молоко,500,мл,Смешать и жарить.,\r\n" +
-            "a1,Блины,Завтраки,Мука,250,г,Смешать и жарить.,\r\n"
+            ",,,Мука,250,г,,\r\n"
 
         val recipes = RecipeCsv.decode(csv)
 
@@ -214,6 +217,42 @@ class RecipeCsvTest {
             ",Блины,Завтраки,Молоко,500,мл,Описание,\r\n"
 
         assertFormatError(csv) { RecipeCsv.decode(it) }
+    }
+
+    @Test
+    fun duplicate_id_is_ignored_and_the_first_block_wins() {
+        // Руки сдублировали блок рецепта в таблице: второй блок с тем же id
+        // пропускается целиком — рецепт один, ингредиенты не задваиваются,
+        // поля остаются от первого.
+        val csv = RecipeCsv.Header + "\r\n" +
+            "a1,Блины,Завтраки,Молоко,500,мл,Описание,\r\n" +
+            ",,,Мука,250,г,,\r\n" +
+            "a1,Оладьи,Второе,Яйцо,2,шт,Другое,\r\n" +
+            ",,,Сахар,50,г,,\r\n"
+
+        val recipe = RecipeCsv.decode(csv).single()
+        assertEquals("a1", recipe.id)
+        assertEquals("Блины", recipe.title)
+        assertEquals("Завтраки", recipe.category)
+        assertEquals("Описание", recipe.description)
+        assertEquals(listOf("Молоко", "Мука"), recipe.ingredients.map { it.name })
+    }
+
+    @Test
+    fun duplicate_id_does_not_leak_into_the_next_recipe() {
+        // Строки брошенного дубля (fill down) не должны прицепиться
+        // к следующему рецепту файла.
+        val csv = RecipeCsv.Header + "\r\n" +
+            "a1,Блины,Завтраки,Молоко,500,мл,Описание,\r\n" +
+            "a1,Блины,Завтраки,Мука,250,г,Описание,\r\n" +
+            "b2,Борщ,Первое,Свёкла,2,шт,Варить,\r\n"
+
+        val recipes = RecipeCsv.decode(csv)
+        assertEquals(2, recipes.size)
+        val blini = recipes.first { it.id == "a1" }
+        assertEquals(listOf("Молоко"), blini.ingredients.map { it.name })
+        val borsh = recipes.first { it.id == "b2" }
+        assertEquals(listOf("Свёкла"), borsh.ingredients.map { it.name })
     }
 
     @Test
@@ -274,7 +313,7 @@ class RecipeCsvTest {
         // Разбор берет колонки по именам, а не по местам, поэтому и проверка
         // не должна требовать исходного порядка.
         val reordered = "Автор,id,Название рецепта,Категория,Ингредиент,Граммовка," +
-            "Единица измерения,Описание рецепта\r\n"
+            "Единица измерения,Описание рецепта,Удалён\r\n"
 
         assertTrue(RecipeCsv.looksLikeBase(reordered))
     }

@@ -46,8 +46,8 @@ class SettingsRepository(private val context: Context) {
 
     /**
      * Id рецепта, который пользователь открывал последним (название рецепта — см.
-     * [com.sc.app.ui.model.Recipe.id]). Кнопка «Рецепт» на стартовом экране
-     * открывает его не спрашивая, так что выбор должен пережить перезапуск.
+     * [com.sc.app.ui.model.Recipe.id]). Запоминается в DataStore, чтобы пережить
+     * перезапуск приложения.
      */
     private val lastRecipeIdKey = stringPreferencesKey("last_recipe_id")
 

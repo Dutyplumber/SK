@@ -120,6 +120,36 @@ fun DialogButtons(
     }
 }
 
+/**
+ * Уведомление приложения: [ScDialog] с одним сообщением и единственной
+ * кнопкой «OK».
+ *
+ * Пришло на смену снекбару: тот всплывал внизу между кнопок, его было легко
+ * не заметить, а сообщения о судьбе базы («База выгружена», «Ошибка файла…»)
+ * человек ждёт и должен увидеть. Диалог затемняет экран и не даёт пропустить
+ * ответ; кнопка одна — сообщению нечего спросить, кроме согласия. Закрывается
+ * и тапом снаружи: это не вопрос, отменять нечего.
+ */
+@Composable
+fun ScNoticeDialog(
+    text: String,
+    onClose: () -> Unit,
+) {
+    ScDialog(onDismissRequest = onClose) {
+        DialogText(text = text, style = DialogBody)
+        ScPressSurface(
+            onClick = onClose,
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(
+                horizontal = ScDimens.DialogButtonPaddingH,
+                vertical = ScDimens.DialogButtonPaddingV,
+            ),
+        ) {
+            Text(text = "OK", style = DialogAction, color = DialogActionColor)
+        }
+    }
+}
+
 /** Заголовок диалога: размер и насыщенность заголовка экрана. */
 val DialogTitle: TextStyle
     @Composable @ReadOnlyComposable get() = ScText.screenTitle

@@ -39,6 +39,13 @@ object RecipeCsv {
     const val COL_AUTHOR = "Автор"
 
     /**
+     * Колонка пометки удаления: пусто — рецепт обычный, число — момент удаления
+     * (epoch millis, когда он попал в корзину). Новая колонка: файлы без неё
+     * (старые выгрузки, ассет) читаются как прежде — все рецепты живые.
+     */
+    const val COL_DELETED = "Удалён"
+
+    /**
      * Значение колонки «Автор» у авторского рецепта. Пусто — пользовательский.
      *
      * Эта метка — единственный источник признака авторства; в название рецепта
@@ -66,7 +73,14 @@ object RecipeCsv {
         COL_UNIT,
         COL_DESCRIPTION,
         COL_AUTHOR,
+        COL_DELETED,
     )
+
+    /**
+     * Колонки, без которых файл всё ещё наша база (старые выгрузки без
+     * пометки удаления). В [decode] их можно не искать — тогда пометка пустая.
+     */
+    val OptionalColumns = setOf(COL_DELETED)
 
     /** Строка заголовков в том виде, в каком она лежит в файле. */
     val Header: String = Columns.joinToString(",")
@@ -108,6 +122,7 @@ object RecipeCsv {
                                 COL_AMOUNT -> formatAmount(ingredient.amount)
                                 COL_UNIT -> ingredient.unit
                                 COL_AUTHOR -> if (first && recipe.author) AUTHOR_MARK else ""
+                                COL_DELETED -> if (first && recipe.isDeleted) recipe.deletedAt.toString() else ""
                                 else -> if (first) recipe.description else ""
                             },
                         )
@@ -145,6 +160,12 @@ object RecipeCsv {
      *
      * Ингредиенты сохраняют порядок, в котором идут в файле. Бросает
      * [FormatException] с сообщением, которое можно показать пользователю как есть.
+     *
+     * Повтор id — не ошибка, а повод пропустить блок: если в файле второй раз
+     * встретился уже виденный id (рецепт сдублировали руками в таблице),
+     * этот блок игнорируется целиком, а актуальным остаётся первый — тот,
+     * что прочитан раньше. Так дубль не прирастает ингредиентами к первому
+     * рецепту и не даёт второго рецепта с тем же ключом.
      */
     fun decode(text: String): List<Recipe> {
         val rows = parseRows(text.removePrefix(BOM))
@@ -155,7 +176,9 @@ object RecipeCsv {
         val index = Columns.associateWith { column ->
             header.indexOfFirst { it.equals(column, ignoreCase = true) }
         }
-        val missing = Columns.filter { index[it] == -1 }
+        // Необязательные колонки (пометка удаления) могут отсутствовать — тогда
+        // просто читается как «не удалён». Обязательные — должны быть все.
+        val missing = Columns.filter { index[it] == -1 && it !in OptionalColumns }
         if (missing.isNotEmpty()) {
             throw FormatException("В файле нет колонок: ${missing.joinToString(", ")}")
         }
@@ -167,16 +190,48 @@ object RecipeCsv {
         var carriedCategory = ""
         var carriedDescription = ""
         var carriedAuthor = false
+        var carriedDeletedAt = 0L
+        // Блоки-дубли (id уже прочитанных выше рецептов): их строки до конца
+        // блока пропускаются целиком, не трогая и не прирастая к прочитанному.
+        // Пропуск идёт до разбора полей — поэтому дубль-блок может быть
+        // с любой кривой категорией и не уронит чтение файла.
+        var skippingDuplicate = false
 
         rows.drop(1).forEachIndexed { rowIndex, row ->
             val line = rowIndex + 2 // нумерация с 1, заголовок — строка 1
-            fun cell(column: String): String = row.getOrNull(index.getValue(column)).orEmpty().trim()
+            fun cell(column: String): String {
+                val at = index.getValue(column)
+                if (at == -1) return ""
+                return row.getOrNull(at).orEmpty().trim()
+            }
 
-            val id = cell(COL_ID).ifEmpty { carriedId }
+            // Своя ячейка id — начало нового блока рецепта; пустая — продолжение
+            // того же (fill down).
+            val ownId = cell(COL_ID)
+            if (ownId.isNotEmpty()) {
+                // Новый блок: дубль, если такой id уже прочитан выше.
+                skippingDuplicate = recipes.containsKey(ownId)
+                carriedId = ownId
+            }
+            if (skippingDuplicate) {
+                // Строки пропущенного дубля, как и обычные, несут поля
+                // рецепта вниз (fill down): подхватываем их, чтобы потом
+                // не прицепились к следующему рецепту.
+                carriedTitle = cell(COL_TITLE).ifEmpty { carriedTitle }
+                carriedCategory = cell(COL_CATEGORY).ifEmpty { carriedCategory }
+                carriedDescription = cell(COL_DESCRIPTION).ifEmpty { carriedDescription }
+                carriedAuthor = cell(COL_AUTHOR).ifEmpty {
+                    if (carriedAuthor) AUTHOR_MARK else ""
+                }.isNotEmpty()
+                carriedDeletedAt = cell(COL_DELETED).ifEmpty { carriedDeletedAt.toString() }
+                    .toLongOrNull() ?: 0L
+                return@forEachIndexed
+            }
+
+            val id = ownId.ifEmpty { carriedId }
             if (id.isEmpty()) {
                 throw FormatException("Строка $line: не указан id рецепта")
             }
-            carriedId = id
 
             val title = cell(COL_TITLE).ifEmpty { carriedTitle }
             if (title.isEmpty()) {
@@ -201,6 +256,12 @@ object RecipeCsv {
             // значение остаётся на остальные строки рецепта (fill down).
             val author = cell(COL_AUTHOR).ifEmpty { if (carriedAuthor) AUTHOR_MARK else "" }
             carriedAuthor = author.isNotEmpty()
+
+            // Пометка удаления: число (epoch millis) в строке первого ингредиента,
+            // дальше наследуется (fill down). Пустая — рецепт не удалён.
+            val deletedText = cell(COL_DELETED).ifEmpty { carriedDeletedAt.toString() }
+            val deletedAt = deletedText.toLongOrNull() ?: 0L
+            carriedDeletedAt = deletedAt
 
             val amountText = cell(COL_AMOUNT).replace(',', '.')
             val amount = amountText.toDoubleOrNull()
@@ -229,6 +290,7 @@ object RecipeCsv {
                     ingredients = listOf(ingredient),
                     description = description,
                     author = author.isNotEmpty(),
+                    deletedAt = deletedAt,
                 )
             } else {
                 existing.copy(ingredients = existing.ingredients + ingredient)

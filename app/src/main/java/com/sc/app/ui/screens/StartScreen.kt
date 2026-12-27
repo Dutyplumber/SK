@@ -1,6 +1,7 @@
 package com.sc.app.ui.screens
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -11,6 +12,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,98 +41,209 @@ import com.sc.app.ui.theme.ScTheme
  *  - логотип, крупный, вверху — [R.drawable.sclogosolid], сплошной вариант
  *    на белом фоне (в меню используется прозрачный); у него своя карточка,
  *    поэтому он один приподнят над фоном;
- *  - три кнопки чуть ниже вертикального центра: База рецептов, Рецепт,
- *    Опции;
+ *  - гамбургер в левом верхнем углу — тот же IconButton, что в TopAppBar
+ *    остальных экранов: открывает шторку меню;
+ *  - две кнопки чуть ниже вертикального центра: База рецептов, Новый рецепт;
+ *  - под логотипом, до кнопок — подпись-слова: «Читай рецепт. Создай рецепт.
+ *    Поделись рецептом. Попробуй авторские рецепты.»;
+ *  - под кнопками — две строки статистики авторской базы (новые и изменённые
+ *    рецепты), ответ на проверку, которую приложение делает на старте;
  *  - штамп «ANVstudio.SmallyCook», приклеенный почти к нижнему краю экрана.
  *
- * Здесь никто не знает, куда ведут кнопки: приложение передаёт три колбэка,
+ * «Опции» на старте нет: они живут только в шторке меню.
+ *
+ * Здесь никто не знает, куда ведут кнопки: приложение передаёт два колбэка,
  * поэтому экран остаётся доступным в превью, а навигация живёт в `App`.
  *
- * «Рецепт» открывает рецепт, который смотрели последним, — его название написано
- * на самой кнопке, до двух строк ([lastRecipeTitle] = null значит, что ещё
- * ничего не запомнено, и кнопка говорит «Рецепт не выбран»).
+ * «Новый рецепт» — то же действие, что пункт меню с тем же именем: редактор
+ * кладётся поверх «Базы рецептов», и «назад» ведёт на список рецептов.
  */
 @Composable
 fun StartScreen(
     modifier: Modifier = Modifier,
-    lastRecipeTitle: String? = null,
     onRecipeBaseClick: () -> Unit = {},
-    onRecipeClick: () -> Unit = {},
-    onOptionsClick: () -> Unit = {},
+    onNewRecipeClick: () -> Unit = {},
+    onMenuClick: () -> Unit = {},
+    stats: AuthorStats? = null,
 ) {
     // Карточки-подложки на старте нет: элементы лежат прямо на градиенте,
     // как и на всех остальных экранах. Системные панели отступаются у самой
     // колонки: фон идёт от края до края, контент убран от панелей.
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .padding(horizontal = ScDimens.ScreenPadding),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        // У логотипа своя карточка: картинка лежит на отдельном приподнятом
-        // листе, будто карточка рецепта на столе. Картинка заполняет карточку
-        // от края до края и обрезается по тому же радиусу, поэтому серой
-        // рамки вокруг не видно: карточка — ровно размер логотипа.
-        Spacer(Modifier.height(ScDimens.StartLogoTop))
-        ScCard(
-            modifier = Modifier.size(ScDimens.StartLogoSize),
-            // Поверх карточки — картинка логотипа на всю площадь,
-            // поэтому фаска не нужна: она всё равно исчезла бы под ней.
-            bevel = false,
+    Box(modifier = modifier.fillMaxSize()) {
+        // Гамбургер меню — в левом верхнем углу, поверх градиента: тот же
+        // M3 IconButton, что в TopAppBar остальных экранов (шапки на старте
+        // нет, а меню нужно), поэтому размер и отступы — как там.
+        IconButton(
+            onClick = onMenuClick,
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .statusBarsPadding(),
         ) {
-            Image(
-                painter = painterResource(R.drawable.sclogosolid),
-                contentDescription = "Смоля кухня",
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
+            Icon(
+                painter = painterResource(R.drawable.sc_ic_menu),
+                contentDescription = "Меню",
+                tint = MaterialTheme.colorScheme.onSurface,
             )
         }
+        // Колонка с содержимым: у неё свои системные отступы — фон идёт от края до края.
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = ScDimens.ScreenPadding),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            // У логотипа своя карточка: картинка лежит на отдельном приподнятом
+            // листе, будто карточка рецепта на столе. Картинка заполняет карточку
+            // от края до края и обрезается по тому же радиусу, поэтому серой
+            // рамки вокруг не видно: карточка — ровно размер логотипа.
+            Spacer(Modifier.height(ScDimens.StartLogoTop))
+            ScCard(
+                modifier = Modifier.size(ScDimens.StartLogoSize),
+                // Поверх карточки — картинка логотипа на всю площадь,
+                // поэтому фаска не нужна: она всё равно исчезла бы под ней.
+                bevel = false,
+            ) {
+                Image(
+                    painter = painterResource(R.drawable.sclogosolid),
+                    contentDescription = "Смоля кухня",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
 
-        // Кнопки стоят прямо под карточкой логотипа, чуть выше
-        // середины экрана, а вес под ними подталкивает их вверх,
-        // а не даёт сползти к подвалу.
-        Spacer(Modifier.height(ScDimens.StartButtonsTop))
+            // Кнопки стоят прямо под карточкой логотипа, чуть выше
+            // середины экрана, а вес под ними подталкивает их вверх,
+            // а не даёт сползти к подвалу.
+            // Слова под логотипом, до кнопок: что вообще можно делать в
+            // приложении. Каждое слово — своя строка, чтобы перенос на узком
+            // экране не разрывал фразу посередине.
+            Spacer(Modifier.height(ScDimens.StartTaglineTop))
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                StartTagline.forEachIndexed { index, line ->
+                    if (index > 0) Spacer(Modifier.height(ScDimens.StartTaglineLineGap))
+                    Text(
+                        text = line,
+                        style = ScText.screenTitle,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            Spacer(Modifier.height(ScDimens.StartTaglineBottom))
 
-        StartButton(
-            label = "База рецептов",
-            onClick = onRecipeBaseClick,
-        )
-        Spacer(Modifier.height(ScDimens.StartButtonGap))
-        StartButton(
-            // Название последнего рецепта и есть подпись; если рецепта ещё
-            // нет, сама кнопка говорит «Рецепт не выбран» и ничего не
-            // делает — открывать нечего и идти некуда.
-            label = lastRecipeTitle ?: "Рецепт не выбран",
-            onClick = onRecipeClick,
-            enabled = lastRecipeTitle != null,
-            // Название может быть длинным: на кнопке помещаются две
-            // строки, остальное обрезается многоточием.
-            maxLines = ScDimens.START_RECIPE_LABEL_MAX_LINES,
-        )
-        Spacer(Modifier.height(ScDimens.StartButtonGap))
-        StartButton(
-            label = "Опции",
-            onClick = onOptionsClick,
-        )
+            StartButton(
+                label = "База рецептов",
+                onClick = onRecipeBaseClick,
+            )
+            Spacer(Modifier.height(ScDimens.StartButtonGap))
+            StartButton(
+                // Та же кнопка, что пункт «Новый рецепт» в шторке меню:
+                // открывает пустой редактор поверх базы рецептов.
+                label = "Новый рецепт",
+                onClick = onNewRecipeClick,
+            )
+            Spacer(Modifier.height(ScDimens.StartButtonGap))
 
-        Spacer(Modifier.weight(1f))
+            // Статистика авторской базы — до двух строк под кнопками: приложение
+            // само спросило сервер на старте и говорит, что оно там нашло.
+            // Пока идёт проверка (stats = null) — строка «Проверяю авторскую базу…»:
+            // человек видит, что программа работает, а не молчит.
+            Spacer(Modifier.height(ScDimens.StartStatsTop))
+            StartStatsLines(stats)
 
-        Spacer(Modifier.height(ScDimens.StartFooterGap))
+            Spacer(Modifier.weight(1f))
 
-        // Штамп: у самого низа экрана, почти касаясь системной панели.
-        // Сам вид надписи — в [ScStamp], общий со шторкой меню.
-        ScStamp(
-            modifier = Modifier.padding(bottom = ScDimens.StartFooterPadding),
-        )
-        Spacer(Modifier.height(ScDimens.StartFooterBottom))
+            Spacer(Modifier.height(ScDimens.StartFooterGap))
+
+            // Штамп: у самого низа экрана, почти касаясь системной панели.
+            // Сам вид надписи — в [ScStamp], общий со шторкой меню.
+            ScStamp(
+                modifier = Modifier.padding(bottom = ScDimens.StartFooterPadding),
+            )
+            Spacer(Modifier.height(ScDimens.StartFooterBottom))
+        }
     }
 }
 
 /**
- * Кнопка стартового экрана: поверхность нажатия приложения — приподнятая,
- * проседающая до белого при нажатии, без ряби — с подписью по центру.
+ * Слова под логотипом: что можно делать в приложении. Каждое — с точкой
+ * в конце, строкой ниже; на экране они идут одна под одной, без общего
+ * абзаца.
+ */
+private val StartTagline: List<String> = listOf(
+    "Твоя кухня -",
+    "твои правила",
+)
+
+/**
+ * Что приложение узнало об авторской базе на старте — и что об этом скажет
+ * стартовый экран.
+ *
+ * Три состояния — три вида подписи; пока проверка идёт, экран показывает
+ * свою строку «Проверяю авторскую базу…» (`stats = null`).
+ *
+ *  - [AuthorStats.Fresh] — проверка нашла новое: две строки с цифрами (новые и
+ *    изменённые рецепты);
+ *  - [AuthorStats.Unchanged] — проверка прошла, новостей нет: одна строка
+ *    с числом всех рецептов в базе — «Всего рецептов: N»;
+ *  - [AuthorStats.NoConnection] — с сервером связаться не вышло: одна строка
+ *    «Нет связи с сервером» (молчать об этом нельзя — иначе на старте
+ *    выглядит так, будто всё проверилось и новостей нет).
+ */
+sealed interface AuthorStats {
+    /** Проверка нашла новости: сколько новых и сколько изменённых. */
+    data class Fresh(val newCount: Int, val changedCount: Int) : AuthorStats
+
+    /** Проверка прошла, новостей нет: столько рецептов всего в базе. */
+    data class Unchanged(val totalCount: Int) : AuthorStats
+
+    /** Связаться с сервером не удалось — по любой причине. */
+    data object NoConnection : AuthorStats
+}
+
+/**
+ * Подпись статистики: одна или две строки, в зависимости от [stats].
+ * Роль [ScText.main] и цвет `onSurfaceVariant` — та же подпись-справка, что
+ * и строки «Посл. сохр.» в «Опциях».
+ */
+@Composable
+private fun StartStatsLines(stats: AuthorStats?) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        when (stats) {
+            null -> StatsLine("Проверяю авторскую базу…")
+            is AuthorStats.Fresh -> {
+                // Заголовок статичный: по нему видно, что цифры ниже —
+                // именно про авторскую базу, а не про свою.
+                StatsLine("Авторская база:")
+                Spacer(Modifier.height(ScDimens.StartStatsLineGap))
+                StatsLine("Новых  ${stats.newCount}")
+                Spacer(Modifier.height(ScDimens.StartStatsLineGap))
+                StatsLine("Изменённых  ${stats.changedCount}")
+            }
+            is AuthorStats.Unchanged -> StatsLine("Всего рецептов: ${stats.totalCount}")
+            AuthorStats.NoConnection -> StatsLine("Нет связи с сервером")
+        }
+    }
+}
+
+@Composable
+private fun StatsLine(text: String) {
+    Text(
+        text = text,
+        style = ScText.main,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+/**
+ * Кнопка стартового экрана: поверхность нажатия приложения — приподнятая, * проседающая до белого при нажатии, без ряби — с подписью по центру.
  */
 @Composable
 private fun StartButton(

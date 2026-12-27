@@ -81,6 +81,11 @@ data class RecipeDraft(
      * это незаполненная форма: `null` (и «Сохранить» остаётся неактивной),
      * а не «пропустить строку».
      *
+     * Описание **необязательно**: рецепт без описания — законный рецепт
+     * (его можно записать и потом дописать правкой), поэтому пустое описание
+     * сохранению не мешает. Обязательны название, категория и хотя бы один
+     * полностью заполненный ингредиент.
+     *
      * Название с пометкой [AuthorSuffix] тоже считается незаполненной формой:
      * сохранить такой рецепт нельзя (см. [hasAuthorSuffix]).
      */
@@ -89,7 +94,6 @@ data class RecipeDraft(
         if (title.isEmpty()) return null
         if (hasAuthorSuffix) return null
         val category = category ?: return null
-        if (description.isBlank()) return null
         if (ingredients.isEmpty()) return null
         val parsed = ingredients.map { draft ->
             val name = draft.name.trim()
@@ -109,7 +113,7 @@ data class RecipeDraft(
         )
     }
 
-    /** «Сохранить» активна, только когда рецепт целиком заполнен. */
+    /** «Сохранить» активна, когда есть всё обязательное (описание — по желанию). */
     val canSave: Boolean get() = toRecipe() != null
 
     /** Ничего не тронуто: «Отменить» тогда просто уходит, без вопроса. */

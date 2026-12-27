@@ -29,8 +29,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import com.sc.app.R
@@ -116,7 +114,7 @@ fun RecipeDetailScreen(
     var editingIndex by remember(recipe.id) { mutableStateOf<Int?>(null) }
     var readingIndex by remember(recipe.id) { mutableStateOf<Int?>(null) }
     var confirmReset by remember(recipe.id) { mutableStateOf(value = false) }
-    var deleteStep by remember(recipe.id) { mutableStateOf(DeleteStep.None) }
+    var deleteStep by remember(recipe.id) { mutableStateOf(value = false) }
     var confirmCopy by remember(recipe.id) { mutableStateOf(value = false) }
 
     Scaffold(
@@ -168,7 +166,7 @@ fun RecipeDetailScreen(
                         ScTopBarAction(
                             painter = painterResource(R.drawable.sc_ic_delete),
                             contentDescription = "Удалить рецепт",
-                            onClick = { deleteStep = DeleteStep.First },
+                            onClick = { deleteStep = true },
                         )
                     }
                 },
@@ -318,35 +316,22 @@ fun RecipeDetailScreen(
         }
     }
 
-    // Удаление необратимо и убирает рецепт из файла базы, поэтому оно
-    // спрашивает дважды: первый диалог называет рецепт, второй повторяет
-    // вопрос («Точно удалить?»), чтобы случайный тап по «Удалить» не мог его уронить.
-    when (deleteStep) {
-        DeleteStep.None -> Unit
-        DeleteStep.First -> ScDialog(onDismissRequest = { deleteStep = DeleteStep.None }) {
+    // Удаление — не стирание: рецепт уезжает в корзину на месяц, откуда его
+    // можно вернуть. Поэтому спрашиваем один раз и говорим, что будет.
+    if (deleteStep) {
+        ScDialog(onDismissRequest = { deleteStep = false }) {
             DialogText("Удалить рецепт?", style = DialogTitle)
             DialogText(
-                "«${recipe.displayTitle}» будет убрана из базы без возможности вернуть.",
+                "Рецепт «${recipe.displayTitle}» будет помещён в корзину на месяц. " +
+                    "По истечении срока удалится сам.",
                 style = DialogBody,
             )
             DialogButtons(
-                // Не удаляет: переходит ко второму, окончательному вопросу.
-                confirm = "Удалить" to { deleteStep = DeleteStep.Second },
-                dismiss = "Отмена" to { deleteStep = DeleteStep.None },
-            )
-        }
-        DeleteStep.Second -> ScDialog(onDismissRequest = { deleteStep = DeleteStep.None }) {
-            DialogText("Точно удалить?", style = DialogTitle)
-            DialogText(
-                "Рецепт «${recipe.displayTitle}» пропадёт из базы окончательно.",
-                style = DialogBody,
-            )
-            DialogButtons(
-                confirm = "Точно удалить" to {
-                    deleteStep = DeleteStep.None
+                confirm = "Удалить" to {
+                    deleteStep = false
                     onDeleteRecipe()
                 },
-                dismiss = "Отмена" to { deleteStep = DeleteStep.None },
+                dismiss = "Отмена" to { deleteStep = false },
             )
         }
     }
@@ -370,13 +355,6 @@ fun RecipeDetailScreen(
         }
     }
 }
-
-/**
- * Насколько далеко зашло подтверждение удаления: первый вопрос называет рецепт,
- * второй повторяет его простым «Точно удалить?». Оба диалога закрываются
- * через [DeleteStep.None].
- */
-private enum class DeleteStep { None, First, Second }
 
 /**
  * Воздух между двумя действиями справа в шапке: первый зазор заодно

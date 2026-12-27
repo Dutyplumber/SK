@@ -2,6 +2,7 @@ package com.sc.app.data
 
 import android.content.Context
 import com.sc.app.ui.model.Recipe
+import com.sc.app.ui.model.TRASH_TTL_MILLIS
 import com.sc.app.ui.model.canModify
 import com.sc.app.ui.model.newRecipeId
 import kotlinx.coroutines.Dispatchers
@@ -121,13 +122,54 @@ class RecipeRepository(private val context: Context) {
     suspend fun delete(recipeId: String, authorMode: Boolean = false): Boolean =
         withContext(Dispatchers.IO) {
             val current = _recipes.value
-            val target = current.firstOrNull { it.id == recipeId } ?: return@withContext false
+            val index = current.indexOfFirst { it.id == recipeId }
+            if (index < 0) return@withContext false
+            val target = current[index]
             if (!target.canModify(authorMode)) return@withContext false
-            val remaining = current.filterNot { it.id == recipeId }
+            // Удаление — пометка, а не стирание: рецепт остаётся в базе (и,
+            // значит, в выгрузке и тихом бэкапе) с временем удаления. Из
+            // выдачи он выпадает, а вернуть его можно из корзины.
+            val remaining = current.toMutableList().also {
+                it[index] = target.copy(deletedAt = System.currentTimeMillis())
+            }
             folder.mkdirs()
             file.writeText(RecipeCsv.encode(remaining))
             _recipes.value = remaining
             true
+        }
+
+    /** Возвращает рецепт из корзины: снимает пометку удаления. */
+    suspend fun restore(recipeId: String): Boolean = withContext(Dispatchers.IO) {
+        val current = _recipes.value
+        val index = current.indexOfFirst { it.id == recipeId }
+        if (index < 0) return@withContext false
+        val target = current[index]
+        if (!target.isDeleted) return@withContext false
+        val updated = current.toMutableList().also {
+            it[index] = target.copy(deletedAt = 0L)
+        }
+        folder.mkdirs()
+        file.writeText(RecipeCsv.encode(updated))
+        _recipes.value = updated
+        true
+    }
+
+    /**
+     * Тихо вычищает из корзины рецепты, у которых вышел срок: прошло больше
+     * [TRASH_TTL_MILLIS] с удаления. Стирает их из файла насовсем.
+     *
+     * Вызывается при запуске приложения; возвращает число вычищенных.
+     */
+    suspend fun purgeTrash(now: Long = System.currentTimeMillis()): Int =
+        withContext(Dispatchers.IO) {
+            val current = _recipes.value
+            val expired = current.filter { it.isDeleted && (now - it.deletedAt) >= TRASH_TTL_MILLIS }
+            if (expired.isEmpty()) return@withContext 0
+            val remaining = current.filterNot { expired.contains(it) }
+            folder.mkdirs()
+            file.writeText(RecipeCsv.encode(remaining))
+            _recipes.value = remaining
+            expired.size
         }
 
     /**

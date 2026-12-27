@@ -9,6 +9,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import com.sc.app.ui.theme.ScStampInk
 import com.sc.app.ui.theme.ScText
+import java.util.Calendar
 
 /**
  * Штамп авторской подписи «ANVstudio.SmallyCook» — одна и та же надпись внизу
@@ -29,11 +30,15 @@ import com.sc.app.ui.theme.ScText
  *    столько, сколько видно.
  *
  * Ширина — во всю доступную, текст по центру.
+ *
+ * По умолчанию [text] — две строки: подпись и год приложения под ней
+ * (см. [stampText]). Год берётся из системных часов при входе в экран, поэтому,
+ * когда наступит новый, штамп сам покажет его — пересобирать приложение не надо.
  */
 @Composable
 fun ScStamp(
     modifier: Modifier = Modifier,
-    text: String = StampText,
+    text: String = stampText(),
 ) {
     val caption = ScText.caption
     Text(
@@ -44,7 +49,7 @@ fun ScStamp(
         ),
         color = ScStampInk,
         textAlign = TextAlign.Center,
-        maxLines = 1,
+        maxLines = 2,
         overflow = TextOverflow.Ellipsis,
         modifier = modifier.fillMaxWidth(),
     )
@@ -55,6 +60,28 @@ fun ScStamp(
  * показывали одну и ту же строку, а не три её копии.
  */
 const val StampText: String = "ANVstudio.SmallyCook"
+
+/**
+ * Год, с которого приложение живёт.
+ *
+ * Первый штамп — [StampText], второй — «с этого года» по текущий: «2025–2026».
+ * Год берётся из системных часов в момент вызова, а не зашит в ресурс: файл
+ * `strings.xml` не умеет смотреть на календарь, и год в нём пришлось бы
+ * править вручную каждый январь.
+ */
+private const val StampSinceYear: Int = 2025
+
+/**
+ * Две строки штампа: подпись и год.
+ *
+ * Второй год — текущий по системным часам ([Calendar]). Год не может быть
+ * раньше [StampSinceYear] — если часы устройства убежали назад, период всё
+ * равно читается как «2025–2025», а не «2025–1999».
+ */
+fun stampText(now: Calendar = Calendar.getInstance()): String {
+    val year = maxOf(now.get(Calendar.YEAR), StampSinceYear)
+    return "$StampText\n$StampSinceYear–$year"
+}
 
 /**
  * Начертание штампа — обычное. Жирная подпись в углу карточки спорила

@@ -102,6 +102,9 @@ fun RecipeBaseScreen(
 
     val visible = remember(recipes, query, category, showAsm) {
         recipes.filter { recipe ->
+            // Удалённые (корзина) в выдаче не показываются — они живут на
+            // отдельном экране «Корзина».
+            if (recipe.isDeleted) return@filter false
             val byCategory = (category == AllCategories) || (recipe.category == category)
             val byQuery = query.isBlank() ||
                 recipe.title.contains(query, ignoreCase = true) ||
@@ -201,6 +204,9 @@ fun RecipeBaseScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(horizontal = ScDimens.ScreenPadding),
+                    // Воздух от шапки до первой карточки: в списках шапка —
+                    // целая панель, и липнуть к ней карточкой нехорошо.
+                    contentPadding = PaddingValues(top = ScDimens.ListTopGap),
                     // Зазор между карточками выдачи — свой токен, не общий
                     // [ScDimens.ItemGap] (тем набраны чипы и диалоги).
                     verticalArrangement = Arrangement.spacedBy(ScDimens.ListItemGap),
