@@ -16,9 +16,10 @@ import java.io.File
  * База рецептов: один CSV-файл во внутренней папке приложения.
  *
  * Раскладка: `filesDir/sc_base/sc_base.csv`. При самом первом запуске файла
- * ещё нет, поэтому он копируется из `assets/sc_base.csv` (заголовок + один
- * демо-рецепт). Дальше файлом владеет приложение, а пользователь выносит его
- * наружу и заносит обратно через системный файловый пикер — см. [export] и
+ * ещё нет — он создаётся пустым (только шапка, см. [createEmptyBase]): в APK
+ * нет ни одного рецепта, они приходят из файла, из авторской базы или
+ * создаются вручную. Дальше файлом владеет приложение, а пользователь выносит
+ * его наружу и заносит обратно через системный файловый пикер — см. [export] и
  * [import].
  *
  * Разбор и работа с диском идут в [Dispatchers.IO]: файл может быть
@@ -34,9 +35,9 @@ class RecipeRepository(private val context: Context) {
     /** Текущее содержимое базы; пусто до первого [load]. */
     val recipes: StateFlow<List<Recipe>> = _recipes.asStateFlow()
 
-    /** Читает базу в [recipes], создавая файл из ассета при необходимости. */
+    /** Читает базу в [recipes], создавая пустой файл при первом запуске. */
     suspend fun load() = withContext(Dispatchers.IO) {
-        if (!file.exists()) copyAsset()
+        if (!file.exists()) createEmptyBase()
         _recipes.value = readFile()
     }
 
@@ -46,7 +47,7 @@ class RecipeRepository(private val context: Context) {
      * ровно базой.
      */
     suspend fun export(): String = withContext(Dispatchers.IO) {
-        if (!file.exists()) copyAsset()
+        if (!file.exists()) createEmptyBase()
         file.readText()
     }
 
@@ -258,16 +259,23 @@ class RecipeRepository(private val context: Context) {
         RecipeCsv.decode(file.readText())
     }.getOrDefault(emptyList())
 
-    private fun copyAsset() {
+    /**
+     * Создаёт файл базы на первом запуске — пустой: только шапка
+     * (`RecipeCsv.encode(emptyList())`), ни одного рецепта. Рецепты потом
+     * приходят кнопками («Загрузить базу», «Загрузить авторскую базу») или
+     * создаются вручную.
+     *
+     * Раньше база копировалась из `assets/sc_base.csv` — и ассет с рецептами
+     * ехал в каждом APK: у нового пользователя рецепты заводились бы сами,
+     * чего быть не должно.
+     */
+    private fun createEmptyBase() {
         folder.mkdirs()
-        context.assets.open(ASSET_NAME).use { input ->
-            file.outputStream().use { output -> input.copyTo(output) }
-        }
+        file.writeText(RecipeCsv.encode(emptyList()))
     }
 
     private companion object {
         const val FOLDER = "sc_base"
         const val FILE_NAME = "sc_base.csv"
-        const val ASSET_NAME = "sc_base.csv"
     }
 }

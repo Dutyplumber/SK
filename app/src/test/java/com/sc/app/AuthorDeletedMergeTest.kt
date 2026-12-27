@@ -26,24 +26,19 @@ class AuthorDeletedMergeTest {
     )
 
     @Test
-    fun deleted_in_file_goes_to_the_user_trash() {
-        // Рецепт из файла с пометкой «Удалён» не отбрасывается: он кладётся
-        // в корзину пользователя — с той датой, что в файле. Человек видит,
-        // что рецепт был, и сам решает, вернуть ли; а истёкший срок дочистит
-        // обычная чистка корзины при запуске.
+    fun deleted_in_file_is_not_added_to_the_user_base() {
+        // Рецепт из файла с пометкой «Удалён» в базу не берётся совсем —
+        // ни живым, ни в корзину. Корзина — это то, что удалил сам
+        // пользователь, а не след чужого удаления.
         val result = mergeRecipes(
             current = emptyList(),
             incoming = listOf(recipe("a1", "Блины"), recipe("a2", "Оладьи", deletedAt = 999L)),
         )
 
-        assertEquals(2, result.recipes.size)
-        val blini = result.recipes.first { it.id == "a1" }
-        assertFalse(blini.isDeleted)
-        val oladi = result.recipes.first { it.id == "a2" }
-        assertTrue(oladi.isDeleted)
-        assertEquals(999L, oladi.deletedAt)
-        // Удалённый из файла — не новинка: метки «новый» ему не нужно.
+        assertEquals(1, result.recipes.size)
+        assertEquals("a1", result.recipes.single().id)
         assertEquals(1, result.added)
+        assertEquals(1, result.skipped)
         assertEquals(listOf("a1"), result.addedIds)
     }
 

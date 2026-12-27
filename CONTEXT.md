@@ -34,9 +34,9 @@
   полчаса искали «баг», а на обоих устройствах стояла старая сборка.
   `adb shell dumpsys package com.sc.app | grep lastUpdateTime` против даты
   `app/build/outputs/apk/debug/app-debug.apk`.
-- Ассет `sc_base.csv` правится часто (демо-данные для проверки UI); при смене
-  ассета на устройстве нужен `adb shell pm clear com.sc.app` — иначе файл
-  в `filesDir` останется старым.
+- Ассета с рецептами больше нет: `assets/sc_base.csv` удалён (см. «После 385a726»),
+  при первом запуске база создаётся пустой кодом. Для чистой проверки на устройстве —
+  `adb shell pm clear com.sc.app`.
 
 ## Что это за приложение
 
@@ -898,10 +898,11 @@ enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
 - **Drawer**: «Меню» — `screenTitle`, пункты — `scListItem` (`listPositions`).
 ## Тесты / сборка / CI
 
-- `./gradlew :app:assembleDebug`, `./gradlew :app:testDebugUnitTest` — **107 юнит-тестов**, зелёные:
+- `./gradlew :app:assembleDebug`, `./gradlew :app:testDebugUnitTest` — **104 юнит-теста**, зелёные:
   `RecipeCsvTest`, `RecipeMergeTest`, `RecipeScalerTest`, `RecipeDraftTest`, `RecipePermissionTest`,
-  `RecipeCountsTest`, `ScBaseAssetTest`, `RecipeShareTest`, `RecipeShareParseTest`, `TrashModelTest`,
+  `RecipeCountsTest`, `RecipeShareTest`, `RecipeShareParseTest`, `TrashModelTest`,
   `AuthorDeletedMergeTest`, `StampTextTest` (+ `ExampleUnitTest`).
+  `ScBaseAssetTest` **удалён** (вместе с `assets/sc_base.csv`).
   `RecipeCountsTest` — согласование слова «рецепт» (`pluralRecipes`) для строки
   «Проверено: 28 рецептов, новых нет»; счётчики в карточке базы без склонения.
   `RecipeMergeTest` — плюс проверка `addedIds` (только новые) и `changedIds` (изменённые).
@@ -913,16 +914,32 @@ enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
   В `RecipeDraftTest` — `from`/`toRecipe` (round-trip), `copyOf` (копия теряет авторство, снимает `(asm)`),
   запрет `(asm)` в названии (любой регистр + кириллические двойники).
   `RecipePermissionTest` — `canModify(authorMode)`.
-  **`ScBaseAssetTest`** — ассет разбирается, у рецептов непустые название/описание/ингредиенты,
-  категория из `RecipeCategories`; плюс проверка fill-down.
+  **`ScBaseAssetTest` удалён** (вместе с `assets/sc_base.csv` — ассет из APK убран, см. «После 385a726»).
 - GitHub Actions: `.github/workflows/build.yml` — JDK 25, `android-actions/setup-android@v3` ставит `platforms;android-37.2`, `build-tools;36.0.0`, `platform-tools`; затем `assembleDebug` + `testDebugUnitTest`.
 - Репозиторий: `https://github.com/Dutyplumber/SK.git`, ветка `main`, **публичный**. Правило защиты ветки создано, но владелец его обходит (push напрямую работает).
 
 ## Состояние git (на момент паузы)
 
 - **Последний коммит: `385a726` «Корзина насовсем, правила слияния, фикс fill-down, место поиска,
-  выход из авторского режима»** (запушен, 18 файлов, 107 тестов). Всё, что делалось после `298bda2` — см. ниже.
-- **Памятка:** — `298bda2` (запушено).
+  выход из авторского режима»** (запушен, 18 файлов, 107 тестов). После него — см. «После 385a726».
+- **Памятка:** — `543109c` (запушено; хеш `385a726`).
+- **После `385a726`** (104 теста, ещё не в памятке было):
+  - **Ассет `assets/sc_base.csv` удалён.** Раньше ассет с 59 КБ рецептов (177 строк) ехал
+    в каждом APK: `RecipeRepository.load()` копировал его в `filesDir` на первом запуске,
+    и у нового пользователя рецепты заводились сами. Теперь `createEmptyBase()` (вместо
+    `copyAsset()`) пишет `RecipeCsv.encode(emptyList())` — только шапка. Рецепты — только
+    из «Загрузить базу», «Загрузить авторскую базу» или руками. `ScBaseAssetTest` удалён
+    (-3 теста), `ASSET_NAME` удалён. В APK `assets/` пуст (проверено по zip).
+  - **Откатили «Удалён в файле → в корзину»**: рецепт из файла с пометкой «Удалён»,
+    которого нет в базе, теперь не берётся совсем (`skipped++`, ни в базу, ни в корзину).
+    Тест — `deleted_in_file_is_not_added_to_the_user_base`.
+  - **Выход из авторского режима**: в «Опциях» при `authorMode` — кнопка «Выйти» → два
+    диалога (`LogoutStep`), `setAuthorMode(false)` + «Авторский режим выключен». Поле пароля
+    чистится (`LaunchedEffect(authorMode)` + сброс при выходе).
+  - **Спросили про APK**: debug-APK лежит в `app/build/outputs/apk/debug/app-debug.apk`
+    (15 МБ). Release-подписи нет (`signingConfig` не настроен, keystore нет) —
+    `assembleRelease` даст неподписанный APK. Для себя/друзей годится debug
+    (без R8 — медленнее старт и больше памяти), для Play — нет.
 - **Что нового после `25fa884`** (эта сессия, 107 тестов):
   - **Удаление из корзины насовсем**: `RecipeRepository.deleteForever(id)` — стирает запись
     из файла целиком, только если она в корзине (`isDeleted`); живой рецепт и неизвестный
@@ -934,10 +951,10 @@ enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
     пользователя (`MergeResult.removed`); если у пользователя он был в корзине — тоже
     провожается. Свой рецепт пользователя файл не трогает никогда. Бэкап/файл сильнее
     удаления: рецепт в файле живой, а у пользователя в корзине — он **восстанавливается**,
-    получает `added + addedIds`. «Удалён» из файла, рецепта в базе нет — кладётся
-    **в корзину** с датой из файла (`skipped++`, без метки «новый»); истёкший срок
-    дочистит `purgeTrash` при запуске. `MergeResult.removed` — в `mergeMessage` и `checkMessage`
-    («, удалено: N»).
+    получает `added + addedIds`. «Удалён» из файла, рецепта в базе нет — **не берётся
+    совсем** (`skipped++`, ни в базу, ни в корзину) — **откатили** (было: кладётся в корзину
+    с датой из файла; выяснили: корзина — это то, что удалил сам пользователь, а не след
+    чужого удаления). `MergeResult.removed` — в `mergeMessage` и `checkMessage` («, удалено: N»).
   - **Починен fill-down колонки «Удалён»** (`RecipeCsv.decode`): на новом `id` (`ownId.isNotEmpty`)
     сбрасываются `carriedTitle/Category/Description/Author/DeletedAt`. Раньше один удалённый
     рецепт в начале файла «заражал» пометкой все следующие — `decode` возвращал 32 удалённых
@@ -1190,9 +1207,9 @@ enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
   «Удалён», у пользователя пропадает (`MergeResult.removed`). Свой рецепт пользователя
   файл не трогает никогда.
 - **Удалённый в самом файле** (`Recipe.isDeleted`, колонка «Удалён»): если рецепта в базе
-  нет — кладётся **в корзину** с датой из файла (`skipped++`, без метки «новый»);
-  истёкший срок дочистит `purgeTrash`. Живую локальную авторскую запись — удаляет,
-  свой рецепт пользователя не трогает. `AuthorDeletedMergeTest` (4 теста).
+  нет — **не берётся совсем** (`skipped++`, ни в базу, ни в корзину). Живую локальную
+  авторскую запись — удаляет, свой рецепт пользователя не трогает.
+  `AuthorDeletedMergeTest` (4 теста).
 - **`TrashScreen` / `TrashKey`** — отдельный экран (без фильтров и поиска): список удалённых
   `ScListItem`; тап → диалог «Что сделать с рецептом?» с `Восстановить` / `Удалить окончательно` /
   `Отмена`; «Удалить окончательно» ведёт на переспрос `Точно удалить` → `deleteForever`.
@@ -1220,9 +1237,11 @@ enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
 - `LogoSize` в dp — логотип **не** масштабируется вместе с размером текста.
 - Drawer: свайпа нет (сознательно), закрытие — по Back/скрим-тап.
 - Выгрузка на Google Диск создаёт Google-документ, не CSV — поведение Drive, не наше.
-- `sc_base.csv` в ассете — демо-данные для ручной проверки экрана рецепта:
-  длинные названия молока/яйца/муки (3 строки), описание ×10, «шт» у длинных.
-  После изменения ассета для проверки ставить с `adb shell pm clear com.sc.app`.
+- Ассета с рецептами нет (был `assets/sc_base.csv` — удалён): в APK рецептов больше не
+  едет. Для проверки нужны настоящие данные (свои рецепты из выгрузки или авторская база).
+  Чистый старт — `adb shell pm clear com.sc.app` (база создастся пустой).
+- Устройство теперь по Wi-Fi может подключиться по **IP-транспорту** (`192.168.50.231:44509`),
+  а не по TLS-серийнику — смотреть `adb devices -l`.
 
 ## Процесс работы (как мы делали)
 
