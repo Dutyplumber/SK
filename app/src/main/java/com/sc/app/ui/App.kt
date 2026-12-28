@@ -8,12 +8,21 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import android.content.res.Configuration
 import androidx.core.net.toUri
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.entryProvider
@@ -21,18 +30,18 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import kotlinx.coroutines.launch
+import com.sc.app.data.AUTHOR_BASE_URL
 import com.sc.app.data.AuthorBase
 import com.sc.app.data.AuthorPassword
+import com.sc.app.data.authorBaseUrlFromLink
 import com.sc.app.data.MergeResult
 import com.sc.app.data.RecipeCsv
 import com.sc.app.data.RecipeRepository
 import com.sc.app.ui.components.ScNavigationDrawer
 import com.sc.app.ui.model.displayTitle
 import com.sc.app.ui.model.isAuthorRecipe
-import com.sc.app.ui.model.pluralRecipes
 import com.sc.app.ui.model.shareText
 import com.sc.app.ui.components.rememberSkDrawerState
-import com.sc.app.ui.screens.AuthorBaseBusy
 import com.sc.app.ui.screens.DatabaseStatus
 import com.sc.app.ui.screens.OptionsDestination
 import com.sc.app.ui.screens.OptionsKey
@@ -49,6 +58,7 @@ import com.sc.app.ui.screens.TrashKey
 import com.sc.app.ui.screens.AuthorStats
 import com.sc.app.data.SettingsRepository
 import com.sc.app.ui.theme.ScBackground
+import com.sc.app.ui.theme.ScDimens
 import com.sc.app.ui.theme.ScTheme
 import com.sc.app.ui.theme.TextScaleStep
 import java.text.SimpleDateFormat
@@ -109,23 +119,25 @@ fun App() {
     // Когда база последний раз записывалась; из этого строится строка под кнопками.
     val lastExportAt by settings.lastExportAt.collectAsState(initial = 0L)
 
-    // Когда авторская база последний раз приходила из сети (0 — никогда).
-    val lastAuthorSyncAt by settings.lastAuthorSyncAt.collectAsState(initial = 0L)
-
-    // Чем занята карточка «Авторские рецепты»: сеть одна, и пока идёт запрос,
-    // обе её кнопки заняты (см. AuthorBaseBusy).
-    var authorBaseBusy by remember { mutableStateOf(AuthorBaseBusy.None) }
-
-    // Результат последней проверки авторской базы — строка в карточке
-    // «Авторские рецепты» (над «Посл. обновл.»). Живёт до загрузки базы или
-    // следующей проверки: проверка ничего не пишет, и без строки человеку
-    // пришлось бы помнить, что она ответила.
-    var checkLabel by remember { mutableStateOf<String?>(null) }
+    // Ссылка на файл авторской базы, если пользователь сам её задал (кнопка
+    // «Обновить ссылку» в «Опциях»). null — работает зашитый в код адрес
+    // (AUTHOR_BASE_URL). Хранится именно URL (а не id): база — это CSV, он
+    // может лежать на любом хостинге.
+    val authorBaseUrlSetting by settings.authorBaseUrl.collectAsState(initial = null)
+    val authorBaseUrl = authorBaseUrlSetting ?: AUTHOR_BASE_URL
 
     // Статистика авторской базы для стартового экрана: три возможных
-    // исхода проверки (нашлось новое / новостей нет / нет связи). `null` —
-    // проверка ещё идёт; тогда строк на старте нет.
+    // исхода синхронизации (нашлось новое / новостей нет / нет связи).
+    // `null` — синхронизация ещё идёт; тогда на старте строка
+    // «Проверяю авторскую базу…».
     var startStats by remember { mutableStateOf<AuthorStats?>(null) }
+
+    // Сколько раз синхронизация запускалась в этой сессии: начинает тихая
+    // при запуске, увеличивается кнопкой «повторить» при «Нет связи
+    // с сервером» (см. retryAuthorBase). Счётчик в ключе LaunchedEffect —
+    // чтобы повтор действительно пошёл в сеть, а не был проглочен как уже
+    // выполненный.
+    var authorBaseAttempt by remember { mutableIntStateOf(0) }
 
     // Файл, в который пользователь выгружал последний раз. Запоминается (с
     // persistable-разрешением, которое берём ниже), чтобы «Выгрузить базу» молча
@@ -286,45 +298,40 @@ fun App() {
         }
     }
 
-    // «Проверить новые»: качаем файл и сверяем с базой, но НИЧЕГО не пишем —
-    // решает человек, грузить ли. Сравнение — то же слияние (mergeRecipes),
-    // только без записи: счётчики те же, а база и файл целы.
+    // Тихая синхронизация авторской базы при запуске — заменяет прежние
+    // кнопки «Проверить новые» / «Загрузить авторскую базу» (их больше нет:
+    // пользователь не обслуживает базу, приложение делает это само).
     //
-    // Про ход проверки окно не говорит: оно висит, пока его не нажмёшь, а
-    // ждать тут нечего — карточка и так говорит, что кнопка занята (подпись
-    // «Проверяю…», см. AuthorBaseBusy). Результат идёт строкой в карточку,
-    // ошибка — окном: там есть что сказать и есть что нажать.
-    val checkAuthorBase: () -> Unit = {
-        if (authorBaseBusy == AuthorBaseBusy.None) {
-            authorBaseBusy = AuthorBaseBusy.Check
-            checkLabel = null
-            scope.launch {
-                val loaded = AuthorBase.download()
-                loaded.fold(
-                    onSuccess = { csv ->
-                        recipesRepository.check(csv).fold(
-                            onSuccess = { result -> checkLabel = checkMessage(result) },
-                        ) { report("Ошибка авторской базы: ${it.message}") }
-                    },
-                ) { report("Не удалось получить авторскую базу: ${it.message}") }
-                authorBaseBusy = AuthorBaseBusy.None
-            }
-        }
-    }
-
-    // Тихая проверка авторской базы при запуске — для строки/строк статистики
-    // на старте.
+    // Один раз за запуск и без окон: качаем файл по AUTHOR_BASE_URL (или по
+    // ссылке, которую задал пользователь) и вливаем слиянием — те же правила,
+    // что были у «Загрузить авторскую базу»: авторская база сильнее
+    // устройства (удалённые автором пропадают), свои рецепты не трогаются.
+    // Новые и изменённые получают метки «новый»/«изменён» (recordAuthorMarks).
     //
-    // Только раз за запуск и без записи в базу и без окон: ответ — в строку
-    // статистики, а не в диалог. Если связаться не вышло (нет сети, сервер
-    // молчит, пришёл не наш CSV) — на старте так и написано: «Нет связи
-    // с сервером»; молчать нельзя, иначе выглядит, будто проверилось успешно.
-    LaunchedEffect(recipesRepository) {
-        val loaded = AuthorBase.download()
+    // Ответ уходит в строки статистики на старте, а не в диалог: при удаче —
+    // «Новых N / Изменённых M / Удалённых K» или «Авторская база актуальна»,
+    // при неудаче — «Нет связи с сервером» (с кнопкой «повторить», см. ниже).
+    // authorBaseAttempt в ключе: кнопка «повторить» увеличивает счётчик и тем
+    // самым запускает тот же блок заново.
+    //
+    // authorBaseUrl — тоже ключ: id приходит из DataStore асинхронно, и на
+    // первом кадре его ещё нет (collectAsState(initial = null) даёт null, то
+    // есть fallback на зашитый AUTHOR_BASE_URL). Без него в ключе тихая
+    // синхронизация ушла бы по старому id и больше бы не перезапустилась,
+    // когда адрес из настроек доедет.
+    LaunchedEffect(recipesRepository, authorBaseAttempt, authorBaseUrl) {
+        // Пока идёт — на старте снова «Проверяю авторскую базу…».
+        startStats = null
+        val loaded = AuthorBase.download(authorBaseUrl)
         loaded.fold(
             onSuccess = { csv ->
-                recipesRepository.check(csv).fold(
+                recipesRepository.import(csv).fold(
                     onSuccess = { result ->
+                        // Время ставим только после успешного слияния: неудачная
+                        // попытка не должна говорить, что база свежая.
+                        settings.setLastAuthorSyncAt(System.currentTimeMillis())
+                        // Новые — «новый», изменённые — «изменён».
+                        recordAuthorMarks(result)
                         // Удалённые — тоже новость: если автор убрал рецепты,
                         // база устарела так же, как при новых или изменённых.
                         startStats = if (result.added > 0 || result.changed > 0 || result.removed > 0) {
@@ -341,40 +348,38 @@ fun App() {
                     },
                 ) { startStats = AuthorStats.NoConnection }
             },
-        ) { startStats = AuthorStats.NoConnection }
+        ) { error ->
+            // 404 — не «нет связи»: сеть работает, файла по ссылке нет
+            // (автор перезалил базу — у файла новый id). На старте своя
+            // строка, а не общее «Нет связи с сервером».
+            val notFound = (error as? AuthorBase.AuthorBaseException)?.notFound == true
+            startStats = if (notFound) AuthorStats.NotFound else AuthorStats.NoConnection
+        }
     }
 
-    // «Загрузить авторскую базу»: то же слияние, что и у файла, но файл не
-    // выбирается вручную, а скачивается по постоянной ссылке (AUTHOR_BASE_URL).
-    // Разбор и запись — те же, что у «Загрузить базу», включая правило
-    // «слияние, а не замена»: локальные рецепты и правки остаются, пока в
-    // пришедшем файле их не переписывают (подробнее — mergeRecipes).
-    val downloadAuthorBase: () -> Unit = {
-        if (authorBaseBusy == AuthorBaseBusy.None) {
-            authorBaseBusy = AuthorBaseBusy.Download
+    // «Повторить» — кнопка с круглой стрелкой рядом с «Нет связи с сервером»
+    // на старте. Бьёт в сервер ещё раз, не заставляя перезапускать
+    // приложение: вдруг сеть уже появилась. Больше нигде кнопок у авторской
+    // базы нет — только эта.
+    val retryAuthorBase: () -> Unit = {
+        authorBaseAttempt++
+    }
+
+    // «Обновить ссылку»: автор перезалил файл на Диск (новый id) или база
+    // переехала на другой хостинг. Человек вставляет ссылку — принимаем
+    // **любую**: ссылку Диска переводим в прямую на скачивание, прочую берём
+    // как есть (см. authorBaseUrlFromLink). Нечего разбирать (пусто) —
+    // говорим, настройки не трогаем.
+    val authorBaseLink: (String) -> Unit = { link ->
+        val url = authorBaseUrlFromLink(link)
+        if (url == null) {
+            report("Пустая ссылка")
+        } else {
             scope.launch {
-                val loaded = AuthorBase.download()
-                report(
-                    loaded.fold(
-                        onSuccess = { csv ->
-                            recipesRepository.import(csv).fold(
-                                onSuccess = { result ->
-                                    // Время ставим только после успешного слияния:
-                                    // неудачная попытка не должна говорить, что
-                                    // база свежая.
-                                    settings.setLastAuthorSyncAt(System.currentTimeMillis())
-                                    // База загружена — ответ проверки больше не
-                                    // нужен: он про то, чего в базе ещё нет.
-                                    checkLabel = null
-                                    // Новые — «новый», изменённые — «изменён».
-                                    recordAuthorMarks(result)
-                                    mergeMessage("Авторская база", result)
-                                },
-                            ) { "Ошибка авторской базы: ${it.message}" }
-                        },
-                    ) { "Не удалось получить авторскую базу: ${it.message}" },
-                )
-                authorBaseBusy = AuthorBaseBusy.None
+                settings.setAuthorBaseUrl(url)
+                // После смены ссылки синхронизация перезапустится сама:
+                // authorBaseUrl — один из ключей LaunchedEffect.
+                report("Ссылка обновлена")
             }
         }
     }
@@ -391,7 +396,6 @@ fun App() {
             settings.setLastRecipeId(null)
             // Метки тоже были про те рецепты — база пуста, метки не нужны.
             settings.clearRecipeMarks()
-            checkLabel = null
             report(if (cleared) "База очищена" else "База и так пуста")
         }
     }
@@ -423,6 +427,14 @@ fun App() {
 
     ScTheme(textScale = textScale) {
         ScBackground {
+                // Ограничение ширины — только в альбомной ориентации:
+                // на Android 17 фиксация портрета не работает (sw600dp+ —
+                // target 37 игнорирует screenOrientation), поэтому планшет
+                // в ландшафте вместо этого получает колонку по центру.
+                // В портрете ограничения нет — там экран и так узкий, как
+                // у телефона, пусть занимает всю ширину.
+                val landscape = LocalConfiguration.current.orientation ==
+                    Configuration.ORIENTATION_LANDSCAPE
                 ScNavigationDrawer(
                     drawerState = drawerState,
                     onEntryClick = { entry ->
@@ -435,20 +447,34 @@ fun App() {
                         backStack.add(entry.key)
                     },
                 ) {
-                    NavDisplay(
-                        backStack = backStack,
-                        onBack = { backStack.removeLastOrNull() },
-                        entryDecorators = listOf(
-                            rememberSaveableStateHolderNavEntryDecorator(),
-                            rememberViewModelStoreNavEntryDecorator(),
-                        ),
-                        entryProvider = entryProvider {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.TopCenter,
+                    ) {
+                        NavDisplay(
+                            modifier = Modifier
+                                .then(
+                                    if (landscape) {
+                                        Modifier.widthIn(max = ScDimens.ScreenMaxContentWidth)
+                                    } else {
+                                        Modifier
+                                    },
+                                )
+                                .fillMaxHeight(),
+                            backStack = backStack,
+                            onBack = { backStack.removeLastOrNull() },
+                            entryDecorators = listOf(
+                                rememberSaveableStateHolderNavEntryDecorator(),
+                                rememberViewModelStoreNavEntryDecorator(),
+                            ),
+                            entryProvider = entryProvider {
                             entry<StartKey> {
                                 StartDestination(
                                     onRecipeBaseClick = openRecipeBase,
                                     onNewRecipeClick = openNewRecipe,
                                     onMenuClick = openDrawer,
                                     stats = startStats,
+                                    onRetryAuthorBase = retryAuthorBase,
                                 )
                             }
                             entry<RecipeBaseKey> {
@@ -663,17 +689,12 @@ fun App() {
                                     onImportDatabase = {
                                         importLauncher.launch(arrayOf(CSV_MIME, "*/*"))
                                     },
-                                    authorBaseBusy = authorBaseBusy,
-                                    onCheckAuthorBase = checkAuthorBase,
-                                    onDownloadAuthorBase = downloadAuthorBase,
-                                    checkLabel = checkLabel,
-                                    lastSyncLabel = if (lastAuthorSyncAt > 0L) {
-                                        // Сокращение то же, что у «Посл. сохр.»: строка
-                                        // должна влезать в карточку одной строкой.
-                                        "Посл. обновл.: " + formatMoment(lastAuthorSyncAt)
-                                    } else {
-                                        null
-                                    },
+                                    // Ссылка на авторскую базу: мелкая справка в
+                                    // самой карточке (видно, на каком файле сидим)
+                                    // и в диалоге «Обновить ссылку» — чтобы видно
+                                    // было, на что меняешь.
+                                    authorBaseUrlLabel = authorBaseUrl,
+                                    onAuthorBaseLink = authorBaseLink,
                                     onMenuClick = openDrawer,
                                     authorMode = authorMode,
                                     onClearDatabase = clearDatabase,
@@ -696,6 +717,7 @@ fun App() {
                             }
                         },
                     )
+                    }
                 }
         }
     }
@@ -717,41 +739,26 @@ private fun formatMoment(millis: Long): String =
  * в файле, остаются в базе. А вот авторские, которые автор убрал (нет в файле
  * или там «Удалён»), пропадают — про них сообщение и говорит отдельно: иначе
  * рецепты исчезали бы молча.
+ *
+ * Так же отдельно говорится про испорченные строки файла: строка без id, что
+ * не похожа на ингредиент (в таблице потерялись кавычки у многострочного
+ * описания), отбрасывается, а не прирастает к чужому рецепту — человек должен
+ * знать, что часть файла не прочиталась.
  */
 private fun mergeMessage(subject: String, result: MergeResult): String {
     val removed = if (result.removed > 0) ", удалено: ${result.removed}" else ""
+    val broken = if (result.brokenRows > 0) ", испорчено строк: ${result.brokenRows}" else ""
     return if (result.added == 0 && result.changed == 0 && result.removed == 0) {
-        "$subject не изменилась: ${result.unchanged} рецептов"
+        "$subject не изменилась: ${result.unchanged} рецептов$broken"
     } else {
         buildString {
             append("$subject загружена")
             if (result.added > 0) append(", новых: ${result.added}")
             if (result.changed > 0) append(", изменённых: ${result.changed}")
             append(removed)
+            append(broken)
         }
     }
 }
 
-/**
- * Строка результата «Проверить новые» в карточке «Авторские рецепты».
- *
- * Говорит две вещи сразу: сколько рецептов всего в базе после слияния
- * (авторская база + свои, без удалённых) и сколько из них база ещё не видела.
- * Ничего не записано — поэтому и слов «загружена» здесь нет (её говорит
- * загрузка), а про «не изменилась» и подавно: проверка отвечает ровно на
- * свой вопрос.
- */
-private fun checkMessage(result: MergeResult): String {
-    val total = result.recipes.size
-    val removed = if (result.removed > 0) ", удалено: ${result.removed}" else ""
-    return if (result.added == 0 && result.changed == 0 && result.removed == 0) {
-        "Проверено: $total ${pluralRecipes(total)}, новых нет"
-    } else {
-        buildString {
-            append("Проверено: $total ${pluralRecipes(total)}, новых: ${result.added}")
-            if (result.changed > 0) append(", изменённых: ${result.changed}")
-            append(removed)
-        }
-    }
-}
 

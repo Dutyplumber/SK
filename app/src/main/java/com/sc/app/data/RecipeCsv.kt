@@ -94,6 +94,20 @@ object RecipeCsv {
     /** Разделитель строк по RFC 4180 — то, что Excel сам пишет и ожидает. */
     private const val EOL = "\r\n"
 
+    /**
+     * Чем в файле обозначен перевод строки внутри описания.
+     *
+     * Настоящий перевод строки внутри ячейки (RFC 4180 его разрешает) таблица
+     * рисует как несколько строк — и ячейка визуально «рвётся». Стоит один раз
+     * потерять кавычку при таком разрыве — и хвост описания становится отдельной
+     * строкой без id (см. [decode]).
+     *
+     * Поэтому в файле перенос записывается двумя символами — `\` и `n` —
+     * а при чтении разворачивается обратно. Ячейка всегда занимает одну
+     * физическую строку, рвать её нечем.
+     */
+    private const val LINE_BREAK_MARK = "\\n"
+
     /** Бросается, когда файл не читается как база рецептов. */
     class FormatException(message: String) : Exception(message)
 
@@ -103,7 +117,9 @@ object RecipeCsv {
      * Сериализует [recipes] в содержимое файла (BOM + заголовок + строки).
      *
      * Поля рецепта попадают только в строку его первого ингредиента; остальные
-     * его строки несут лишь колонки ингредиента.
+     * его строки несут лишь колонки ингредиента. Переносы строк в описании
+     * записываются маркером [LINE_BREAK_MARK] — ячейка всегда одна строка файла
+     * (см. [decode]).
      */
     fun encode(recipes: List<Recipe>): String {
         val out = StringBuilder(BOM)
@@ -123,7 +139,7 @@ object RecipeCsv {
                                 COL_UNIT -> ingredient.unit
                                 COL_AUTHOR -> if (first && recipe.author) AUTHOR_MARK else ""
                                 COL_DELETED -> if (first && recipe.isDeleted) recipe.deletedAt.toString() else ""
-                                else -> if (first) recipe.description else ""
+                                else -> if (first) markLineBreaks(recipe.description) else ""
                             },
                         )
                     },
@@ -140,6 +156,24 @@ object RecipeCsv {
         } else {
             String.format(Locale.US, "%.3f", amount).trimEnd('0').trimEnd('.')
         }
+
+    /**
+     * Заменяет настоящие переводы строк в тексте на маркер [LINE_BREAK_MARK]:
+     * одна ячейка — одна строка файла.
+     *
+     * Оба вида перевода (CRLF и одиночный LF) дают один и тот же маркер —
+     * в файле разница между ними ни к чему.
+     */
+    private fun markLineBreaks(value: String): String =
+        value.replace("\r\n", LINE_BREAK_MARK)
+            .replace("\n", LINE_BREAK_MARK)
+            .replace("\r", LINE_BREAK_MARK)
+
+    /**
+     * Обратное к [markLineBreaks]: разворачивает маркер обратно в перевод строки.
+     */
+    private fun unmarkLineBreaks(value: String): String =
+        value.replace(LINE_BREAK_MARK, "\n")
 
     /** Берёт поле в кавычки только когда это нужно (запятая, кавычка, перевод строки). */
     private fun escape(value: String): String {
@@ -158,16 +192,42 @@ object RecipeCsv {
      * рецепт, так что файл, где название повторяется в каждой строке, тоже
      * разберётся.
      *
-     * Ингредиенты сохраняют порядок, в котором идут в файле. Бросает
-     * [FormatException] с сообщением, которое можно показать пользователю как есть.
+     * Ингредиенты сохраняют порядок, в котором идут в файле.
+     *
+     * Бросает [FormatException] только когда читать **нечего**: файл пуст
+     * или в нём нет наших колонок. Испорченные строки данными — не ошибка:
+     * они пропускаются (см. ниже).
      *
      * Повтор id — не ошибка, а повод пропустить блок: если в файле второй раз
      * встретился уже виденный id (рецепт сдублировали руками в таблице),
      * этот блок игнорируется целиком, а актуальным остаётся первый — тот,
      * что прочитан раньше. Так дубль не прирастает ингредиентами к первому
      * рецепту и не даёт второго рецепта с тем же ключом.
+     *
+     * **Испорченная строка** — не повод падать. Раньше любая из них (битая
+     * граммовка, неизвестная единица или категория, пропавшее название, а
+     * также оторванный хвост многострочного описания без id) роняла **весь
+     * файл** — база не грузилась целиком.
+     *
+     * Так выглядит правленная руками таблица: у многострочного описания
+     * потерялись кавычки — его хвост стал отдельной строкой без id (а иногда
+     * и со сдвигом колонок: тогда в «Граммовке» оказывается «asm»). Принять
+     * такую строку за ингредиент нельзя: она прирастёт к предыдущему рецепту
+     * чужим текстом.
+     *
+     * Поэтому такая строка **пропускается**, а остальные рецепты читаются.
+     * Сколько строк пропущено — говорит [DecodeResult.skipped].
      */
-    fun decode(text: String): List<Recipe> {
+    fun decode(text: String): List<Recipe> = decodeWithSkipped(text).recipes
+
+    /**
+     * То же, что [decode], но ещё и говорит, сколько строк файла пропущено
+     * как нечитаемые.
+     *
+     * Счётчик нужен, чтобы показать человеку «в файле испорчено строк: N»:
+     * молча выкинуть данные нельзя, а ронять из-за одной строки всю базу — тем более.
+     */
+    fun decodeWithSkipped(text: String): DecodeResult {
         val rows = parseRows(text.removePrefix(BOM))
             .filter { row -> row.any { it.isNotBlank() } }
         if (rows.isEmpty()) throw FormatException("Файл пуст")
@@ -196,6 +256,11 @@ object RecipeCsv {
         // Пропуск идёт до разбора полей — поэтому дубль-блок может быть
         // с любой кривой категорией и не уронит чтение файла.
         var skippingDuplicate = false
+        // Сколько строк отброшено как оторванные (см. KDoc выше).
+        var skipped = 0
+        // Номер первой отброшенной строки — чтобы сообщение называло её,
+        // а не только количество.
+        var firstSkippedLine = 0
 
         rows.drop(1).forEachIndexed { rowIndex, row ->
             val line = rowIndex + 2 // нумерация с 1, заголовок — строка 1
@@ -229,7 +294,7 @@ object RecipeCsv {
                 // не прицепились к следующему рецепту.
                 carriedTitle = cell(COL_TITLE).ifEmpty { carriedTitle }
                 carriedCategory = cell(COL_CATEGORY).ifEmpty { carriedCategory }
-                carriedDescription = cell(COL_DESCRIPTION).ifEmpty { carriedDescription }
+                carriedDescription = unmarkLineBreaks(cell(COL_DESCRIPTION)).ifEmpty { carriedDescription }
                 carriedAuthor = cell(COL_AUTHOR).ifEmpty {
                     if (carriedAuthor) AUTHOR_MARK else ""
                 }.isNotEmpty()
@@ -238,76 +303,92 @@ object RecipeCsv {
                 return@forEachIndexed
             }
 
-            val id = ownId.ifEmpty { carriedId }
-            if (id.isEmpty()) {
-                throw FormatException("Строка $line: не указан id рецепта")
-            }
+            try {
+                // Разбор строки в кандидата на ингредиент: всё, что не сошлось
+                // (нет id, нет названия, кривая категория, граммовка не число,
+                // чужая единица) — [FormatException], и строка пропускается.
+                // Именно исключение — единственная точка выхода, чтобы все
+                // причины пропуска считались одинаково.
+                val id = ownId.ifEmpty { carriedId }
+                if (id.isEmpty()) throw FormatException("строка $line: не указан id")
 
-            val title = cell(COL_TITLE).ifEmpty { carriedTitle }
-            if (title.isEmpty()) {
-                throw FormatException("Строка $line: не указано название рецепта")
-            }
-            carriedTitle = title
+                val title = cell(COL_TITLE).ifEmpty { carriedTitle }
+                if (title.isEmpty()) throw FormatException("строка $line: нет названия")
 
-            val category = cell(COL_CATEGORY).ifEmpty { carriedCategory }
-            if (category !in RecipeCategories) {
-                throw FormatException(
-                    "Строка $line: неизвестная категория «$category». " +
-                        "Допустимо: ${RecipeCategories.joinToString(", ")}",
+                val category = cell(COL_CATEGORY).ifEmpty { carriedCategory }
+                if (category !in RecipeCategories) {
+                    throw FormatException("строка $line: категория «$category»")
+                }
+
+                val amountText = cell(COL_AMOUNT).replace(',', '.')
+                val amount = amountText.toDoubleOrNull()
+                    ?: throw FormatException("строка $line: граммовка «$amountText»")
+
+                val unit = cell(COL_UNIT)
+                if (unit !in RecipeUnits) {
+                    throw FormatException("строка $line: единица «$unit»")
+                }
+
+                val description = unmarkLineBreaks(cell(COL_DESCRIPTION)).ifEmpty { carriedDescription }
+                val author = cell(COL_AUTHOR).ifEmpty { if (carriedAuthor) AUTHOR_MARK else "" }
+                val deletedText = cell(COL_DELETED).ifEmpty { carriedDeletedAt.toString() }
+                val deletedAt = deletedText.toLongOrNull() ?: 0L
+
+                // Строка разобралась — только теперь переносим её поля вниз
+                // (fill down): иначе битая строка «заражала» бы следующие.
+                carriedTitle = title
+                carriedCategory = category
+                carriedDescription = description
+                carriedAuthor = author.isNotEmpty()
+                carriedDeletedAt = deletedAt
+
+                val ingredient = Ingredient(
+                    name = cell(COL_INGREDIENT),
+                    amount = abs(amount),
+                    unit = unit,
                 )
-            }
-            carriedCategory = category
 
-            val description = cell(COL_DESCRIPTION).ifEmpty { carriedDescription }
-            carriedDescription = description
-
-            // Авторский ли рецепт: признак — только из колонки «Автор».
-            // Пустая ячейка — пользовательский; в строке первого ингредиента
-            // значение остаётся на остальные строки рецепта (fill down).
-            val author = cell(COL_AUTHOR).ifEmpty { if (carriedAuthor) AUTHOR_MARK else "" }
-            carriedAuthor = author.isNotEmpty()
-
-            // Пометка удаления: число (epoch millis) в строке первого ингредиента,
-            // дальше наследуется (fill down). Пустая — рецепт не удалён.
-            val deletedText = cell(COL_DELETED).ifEmpty { carriedDeletedAt.toString() }
-            val deletedAt = deletedText.toLongOrNull() ?: 0L
-            carriedDeletedAt = deletedAt
-
-            val amountText = cell(COL_AMOUNT).replace(',', '.')
-            val amount = amountText.toDoubleOrNull()
-                ?: throw FormatException("Строка $line: граммовка «$amountText» — не число")
-
-            val unit = cell(COL_UNIT)
-            if (unit !in RecipeUnits) {
-                throw FormatException(
-                    "Строка $line: неизвестная единица измерения «$unit». " +
-                        "Допустимо: ${RecipeUnits.joinToString(", ")}",
-                )
-            }
-
-            val ingredient = Ingredient(
-                name = cell(COL_INGREDIENT),
-                amount = abs(amount),
-                unit = unit,
-            )
-
-            val existing = recipes[id]
-            recipes[id] = if (existing == null) {
-                Recipe(
-                    id = id,
-                    title = title,
-                    category = category,
-                    ingredients = listOf(ingredient),
-                    description = description,
-                    author = author.isNotEmpty(),
-                    deletedAt = deletedAt,
-                )
-            } else {
-                existing.copy(ingredients = existing.ingredients + ingredient)
+                val existing = recipes[id]
+                recipes[id] = if (existing == null) {
+                    Recipe(
+                        id = id,
+                        title = title,
+                        category = category,
+                        ingredients = listOf(ingredient),
+                        description = description,
+                        author = author.isNotEmpty(),
+                        deletedAt = deletedAt,
+                    )
+                } else {
+                    existing.copy(ingredients = existing.ingredients + ingredient)
+                }
+            } catch (_: FormatException) {
+                // Строка не разобралась — пропускаем её и идём дальше.
+                // Файл при этом не теряется целиком.
+                skipped++
+                if (firstSkippedLine == 0) firstSkippedLine = line
             }
         }
-        return recipes.values.toList()
+        return DecodeResult(
+            recipes = recipes.values.toList(),
+            skipped = skipped,
+            firstSkippedLine = firstSkippedLine,
+        )
     }
+
+    /**
+     * Что получилось из разбора файла: сами рецепты и сколько строк файла
+     * пришлось отбросить как испорченные.
+     *
+     * [skipped] — число отброшенных строк (оторванных хвостов без id),
+     * [firstSkippedLine] — номер первой из них в файле (0 — таких не было).
+     * Обычная выгрузка даёт `skipped = 0`.
+     */
+    data class DecodeResult(
+        val recipes: List<Recipe>,
+        val skipped: Int = 0,
+        val firstSkippedLine: Int = 0,
+    )
 
     /**
      * Похож ли текст на нашу базу: в первой непустой строке есть все колонки

@@ -26,6 +26,8 @@ import com.sc.app.ui.model.isAuthorRecipe
  *    автор удалил их у себя;
  *  - [removed] — сколько рецептов из базы выпало: авторских, которых в файле
  *    нет или которые там помечены удалёнными. Стираются насовсем, без корзины;
+ *  - [brokenRows] — сколько строк файла пришлось отбросить как испорченные
+ *    (оторванный хвост описания без id, см. [RecipeCsv.decodeWithSkipped]);
  *  - [addedIds] — id только что добавленных: по ним выдача навешивает метку
  *    «новый», пока рецепт не откроют;
  *  - [changedIds] — id изменённых (были в базе, но содержимое отличается):
@@ -38,6 +40,7 @@ data class MergeResult(
     val unchanged: Int,
     val skipped: Int = 0,
     val removed: Int = 0,
+    val brokenRows: Int = 0,
     val addedIds: List<String> = emptyList(),
     val changedIds: List<String> = emptyList(),
 )

@@ -1,9 +1,11 @@
 package com.sc.app.ui.screens
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -19,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
@@ -65,6 +68,10 @@ fun StartScreen(
     onNewRecipeClick: () -> Unit = {},
     onMenuClick: () -> Unit = {},
     stats: AuthorStats? = null,
+    // «Повторить» синхронизацию авторской базы — круглая стрелка рядом с
+    // «Нет связи с сервером». Бьёт в сервер ещё раз, не перезапуская
+    // приложение.
+    onRetryAuthorBase: () -> Unit = {},
 ) {
     // Карточки-подложки на старте нет: элементы лежат прямо на градиенте,
     // как и на всех остальных экранах. Системные панели отступаются у самой
@@ -153,7 +160,7 @@ fun StartScreen(
             // Пока идёт проверка (stats = null) — строка «Проверяю авторскую базу…»:
             // человек видит, что программа работает, а не молчит.
             Spacer(Modifier.height(ScDimens.StartStatsTop))
-            StartStatsLines(stats)
+            StartStatsLines(stats, onRetryAuthorBase)
 
             Spacer(Modifier.weight(1f))
 
@@ -192,7 +199,10 @@ private val StartTagline: List<String> = listOf(
  *    с числом всех рецептов в базе — «Всего рецептов: N» и «Авторская база актуальна»;
  *  - [AuthorStats.NoConnection] — с сервером связаться не вышло: одна строка
  *    «Нет связи с сервером» (молчать об этом нельзя — иначе на старте
- *    выглядит так, будто всё проверилось и новостей нет).
+ *    выглядит так, будто всё проверилось и новостей нет);
+ *  - [AuthorStats.NotFound] — сервер ответил 404: файла по ссылке нет
+ *    (автор перезалил базу — у файла новый id). Сеть при этом работает, поэтому
+ *    это не «нет связи», а своя строка.
  */
 sealed interface AuthorStats {
     /** Проверка нашла новости: сколько новых, изменённых и удалённых. */
@@ -207,6 +217,9 @@ sealed interface AuthorStats {
 
     /** Связаться с сервером не удалось — по любой причине. */
     data object NoConnection : AuthorStats
+
+    /** Сервер ответил 404: адрес верный, но файла по нему нет. */
+    data object NotFound : AuthorStats
 }
 
 /**
@@ -215,7 +228,7 @@ sealed interface AuthorStats {
  * и строки «Посл. сохр.» в «Опциях».
  */
 @Composable
-private fun StartStatsLines(stats: AuthorStats?) {
+private fun StartStatsLines(stats: AuthorStats?, onRetryAuthorBase: () -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         when (stats) {
             null -> StatsLine("Проверяю авторскую базу…")
@@ -243,7 +256,45 @@ private fun StartStatsLines(stats: AuthorStats?) {
             // от авторской.
             StatsLine("Авторская база актуальна")
         }
-            AuthorStats.NoConnection -> StatsLine("Нет связи с сервером")
+            // Связи нет — рядом с надписью кнопка «повторить»: вдруг сеть
+            // уже появилась, незачем перезапускать приложение.
+            AuthorStats.NoConnection -> StatusLineWithRetry(
+                text = "Нет связи с сервером",
+                onRetryAuthorBase = onRetryAuthorBase,
+            )
+            // Сервер ответил 404: файла по ссылке нет. Сеть работает, но
+            // повтор не поможет — пока автор не пришлёт новую ссылку.
+            // Кнопка «повторить» всё равно рядом: адрес могли починить.
+            AuthorStats.NotFound -> StatusLineWithRetry(
+                text = "Файл не найден",
+                onRetryAuthorBase = onRetryAuthorBase,
+            )
+        }
+    }
+}
+
+/**
+ * Строка статуса с кнопкой «повторить» — одна на «Нет связи с сервером» и
+ * «Файл не найден»: в обоих случаях есть смысл стукнуться в сервер ещё раз.
+ */
+@Composable
+private fun StatusLineWithRetry(text: String, onRetryAuthorBase: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(ScDimens.StartRetryGap),
+    ) {
+        StatsLine(text)
+        ScPressSurface(
+            onClick = onRetryAuthorBase,
+            shape = RoundedCornerShape(ScDimens.StartRetryRadius),
+            contentPadding = PaddingValues(ScDimens.StartRetryPadding),
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.sc_ic_refresh),
+                contentDescription = "Повторить",
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(ScDimens.StartRetryIcon),
+            )
         }
     }
 }

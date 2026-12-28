@@ -45,6 +45,17 @@ class SettingsRepository(private val context: Context) {
     private val lastAuthorSyncAtKey = longPreferencesKey("last_author_sync_at")
 
     /**
+     * Ссылка на авторскую базу, которую пользователь задал сам (кнопка
+     * «Обновить ссылку» в «Опциях»). Пусто/null — берётся [AUTHOR_BASE_URL].
+     *
+     * Храним **готовый URL** для скачивания (а не id): база — это просто CSV,
+     * и лежать он может где угодно (Google Диск, GitHub, свой сервер).
+     * Разбор вставленного в поле и перевод ссылки Диска в прямую на скачивание
+     * — в [authorBaseUrlFromLink].
+     */
+    private val authorBaseUrlKey = stringPreferencesKey("author_base_url")
+
+    /**
      * Id рецепта, который пользователь открывал последним (название рецепта — см.
      * [com.sc.app.ui.model.Recipe.id]). Запоминается в DataStore, чтобы пережить
      * перезапуск приложения.
@@ -108,6 +119,14 @@ class SettingsRepository(private val context: Context) {
         prefs[lastAuthorSyncAtKey] ?: 0L
     }
 
+    /**
+     * Ссылка на авторскую базу, выбранная пользователем; null — не выбирал
+     * (тогда работает [AUTHOR_BASE_URL] из кода).
+     */
+    val authorBaseUrl: Flow<String?> = context.dataStore.data.map { prefs ->
+        prefs[authorBaseUrlKey]
+    }
+
     /** Название последнего открытого рецепта или null, если ещё никакого не открывали. */
     val lastRecipeId: Flow<String?> = context.dataStore.data.map { prefs -> prefs[lastRecipeIdKey] }
 
@@ -163,6 +182,16 @@ class SettingsRepository(private val context: Context) {
     suspend fun setLastAuthorSyncAt(millis: Long) {
         context.dataStore.edit { prefs ->
             prefs[lastAuthorSyncAtKey] = millis
+        }
+    }
+
+    /**
+     * Запоминает ссылку на авторскую базу (или сбрасывает на встроенную,
+     * если null).
+     */
+    suspend fun setAuthorBaseUrl(url: String?) {
+        context.dataStore.edit { prefs ->
+            if (url == null) prefs.remove(authorBaseUrlKey) else prefs[authorBaseUrlKey] = url
         }
     }
 

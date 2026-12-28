@@ -24,6 +24,9 @@ fun StartDestination(
     onNewRecipeClick: () -> Unit,
     onMenuClick: () -> Unit,
     stats: AuthorStats?,
+    // «Повторить» синхронизацию авторской базы — кнопка на старте
+    // (показывается, когда нет связи с сервером).
+    onRetryAuthorBase: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) = StartScreen(
     modifier = modifier,
@@ -31,6 +34,7 @@ fun StartDestination(
     onNewRecipeClick = onNewRecipeClick,
     onMenuClick = onMenuClick,
     stats = stats,
+    onRetryAuthorBase = onRetryAuthorBase,
 )
 
 @Composable
@@ -104,13 +108,12 @@ fun OptionsDestination(
     onAuthorPassword: (String) -> Unit = {},
     onAuthorLogout: () -> Unit = {},
     onClearDatabase: () -> Unit = {},
-    lastSyncLabel: String? = null,
-    checkLabel: String? = null,
     ownCount: Int? = null,
     authorCount: Int? = null,
-    authorBaseBusy: AuthorBaseBusy = AuthorBaseBusy.None,
-    onCheckAuthorBase: () -> Unit = {},
-    onDownloadAuthorBase: () -> Unit = {},
+    // Новая ссылка на авторскую базу (кнопка «Обновить ссылку»).
+    onAuthorBaseLink: (String) -> Unit = {},
+    // Текущая ссылка — для справки в карточке и в диалоге.
+    authorBaseUrlLabel: String? = null,
     onDatabaseStatusShown: (Long) -> Unit = {},
 ) = OptionsScreen(
     modifier = modifier,
@@ -119,15 +122,12 @@ fun OptionsDestination(
     databaseStatus = databaseStatus,
     onDatabaseStatusShown = onDatabaseStatusShown,
     lastExportLabel = lastExportLabel,
-    lastSyncLabel = lastSyncLabel,
-    checkLabel = checkLabel,
     ownCount = ownCount,
     authorCount = authorCount,
     onExportDatabase = onExportDatabase,
     onImportDatabase = onImportDatabase,
-    authorBaseBusy = authorBaseBusy,
-    onCheckAuthorBase = onCheckAuthorBase,
-    onDownloadAuthorBase = onDownloadAuthorBase,
+    onAuthorBaseLink = onAuthorBaseLink,
+    authorBaseUrlLabel = authorBaseUrlLabel,
     onMenuClick = onMenuClick,
     authorMode = authorMode,
     onAuthorPassword = onAuthorPassword,

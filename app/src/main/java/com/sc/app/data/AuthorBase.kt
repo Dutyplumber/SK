@@ -22,7 +22,54 @@ import java.util.zip.GZIPInputStream
  * поэтому разбирается тем же кодеком и вливается тем же слиянием.
  */
 const val AUTHOR_BASE_URL =
-    "https://drive.google.com/uc?export=download&id=1nguRt99sxA3F7tBNVPkrBmAyou7VpWd-"
+    "https://drive.google.com/uc?export=download&id=1fkZzgNZq8jV23agUiZJeyyetanvBJ3vn"
+
+/**
+ * Приводит то, что вставил человек, к ссылке, по которой можно скачать CSV.
+ *
+ * **Принимается любая ссылка**, а не только ссылка Диска: база — это просто
+ * CSV, и он может лежать на любом хостинге (GitHub, свой сервер). Поэтому:
+ *
+ *  - если это ссылка Google Диска — переводим её в прямую `uc?export=download&id=…`:
+ *    форма `/file/d/<ID>/view` отдаёт HTML-просмотрщик, а не файл;
+ *    понимаем все её виды: `/file/d/<ID>/view…`, `/d/<ID>/…`, `uc?...&id=<ID>`,
+ *    `open?id=<ID>`, голый id;
+ *  - иначе — возвращаем адрес **как есть** (лишь обрезаем пробелы):
+ *    приложение просто скачает его и проверит, похоже ли на базу.
+ *
+ * Возвращает `null` только когда строки нет совсем — тогда и разбирать нечего
+ * (пустое поле / одни пробелы). Не похоже на URL — не наша беда: пусть отчекает
+ * сеть и скажет, что не вышло.
+ */
+fun authorBaseUrlFromLink(link: String): String? {
+    val text = link.trim()
+    if (text.isEmpty()) return null
+
+    // --- ссылка Google Диска: переводим в прямую на скачивание ---
+    // Прямая форма: ?id=<ID> (uc?export=download и open?id=)
+    val byQuery = Regex("[?&]id=([A-Za-z0-9_-]{10,})").find(text)
+    if (byQuery != null) {
+        return authorBaseUrlFromId(byQuery.groupValues[1])
+    }
+    // Форма просмотра: /file/d/<ID>/ или /d/<ID>/
+    val byPath = Regex("/d/([A-Za-z0-9_-]{10,})").find(text)
+    if (byPath != null) {
+        return authorBaseUrlFromId(byPath.groupValues[1])
+    }
+    // Голый id: ровно 22 символа base64url, больше ничего.
+    if (Regex("[A-Za-z0-9_-]{16,}").matches(text)) {
+        return authorBaseUrlFromId(text)
+    }
+
+    // --- всё прочее: отдаём как есть ---
+    return text
+}
+
+/**
+ * Прямая ссылка на скачивание по id файла: та же форма, что у [AUTHOR_BASE_URL].
+ */
+fun authorBaseUrlFromId(id: String): String =
+    "https://drive.google.com/uc?export=download&id=$id"
 
 /**
  * Сеть для авторской базы: одна загрузка по [AUTHOR_BASE_URL].
@@ -52,8 +99,18 @@ object AuthorBase {
 
     private const val BUFFER_BYTES = 8 * 1024
 
-    /** Бросается, когда базу не удалось получить; сообщение — для пользователя. */
-    class AuthorBaseException(message: String) : Exception(message)
+    /**
+     * Бросается, когда базу не удалось получить; сообщение — для пользователя.
+     *
+     * [notFound] — сервер ответил 404: адрес верный, но файла по нему нет
+     * (автор перезалил файл на Диск — у него новый id, или ссылка устарела).
+     * Это не «нет связи»: сеть работает, файла просто нет. Стартовый экран
+     * говорит разное — «Файл не найден» против «Нет связи с сервером».
+     */
+    class AuthorBaseException(
+        message: String,
+        val notFound: Boolean = false,
+    ) : Exception(message)
 
     /**
      * Скачивает CSV авторской базы и отдаёт его текст.
@@ -79,8 +136,15 @@ object AuthorBase {
 
                 val code = connection.responseCode
                 if (code != HttpURLConnection.HTTP_OK) {
+                    // 404 — не «нет связи»: адрес верный, просто файла по нему
+                    // нет (автор перезалил файл на Диск — новый id). Звать
+                    // это «нет связи» значит врать: сеть работает.
+                    val notFound = code == HttpURLConnection.HTTP_NOT_FOUND
                     return@withContext Result.failure(
-                        AuthorBaseException("сервер ответил $code"),
+                        AuthorBaseException(
+                            if (notFound) "файл не найден" else "сервер ответил $code",
+                            notFound = notFound,
+                        ),
                     )
                 }
 

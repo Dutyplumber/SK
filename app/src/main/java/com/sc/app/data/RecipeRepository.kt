@@ -63,8 +63,9 @@ class RecipeRepository(private val context: Context) {
      */
     suspend fun import(csv: String): Result<MergeResult> = withContext(Dispatchers.IO) {
         runCatching {
-            val incoming = RecipeCsv.decode(csv)
-            val merged = mergeRecipes(current = _recipes.value, incoming = incoming)
+            val decoded = RecipeCsv.decodeWithSkipped(csv)
+            val merged = mergeRecipes(current = _recipes.value, incoming = decoded.recipes)
+                .copy(brokenRows = decoded.skipped)
             folder.mkdirs()
             file.writeText(RecipeCsv.encode(merged.recipes))
             _recipes.value = merged.recipes
@@ -104,8 +105,9 @@ class RecipeRepository(private val context: Context) {
      */
     suspend fun check(csv: String): Result<MergeResult> = withContext(Dispatchers.IO) {
         runCatching {
-            val incoming = RecipeCsv.decode(csv)
-            mergeRecipes(current = _recipes.value, incoming = incoming)
+            val decoded = RecipeCsv.decodeWithSkipped(csv)
+            mergeRecipes(current = _recipes.value, incoming = decoded.recipes)
+                .copy(brokenRows = decoded.skipped)
         }
     }
 

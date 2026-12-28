@@ -56,15 +56,6 @@ import com.sc.app.ui.theme.TextScaleStep
 data class DatabaseStatus(val id: Long, val message: String)
 
 /**
- * Чем сейчас занята карточка «Авторские рецепты».
- *
- * Сеть у карточки одна, и пока идёт запрос, заняты обе её кнопки: иначе второй
- * тап полез бы в сеть параллельно первому. Какое именно действие идёт — нужно,
- * чтобы подпись менялась только у нажатой кнопки («Проверяю…» / «Загружаю…»).
- */
-enum class AuthorBaseBusy { None, Check, Download }
-
-/**
  * Насколько далеко зашло подтверждение очистки базы: первый вопрос называет
  * последствия, второй переспрашивает коротким «Точно очистить?» — как у
  * удаления рецепта на «Рецепте». Оба диалога закрываются через [None].
@@ -102,18 +93,16 @@ fun OptionsScreen(
     // заголовком карточки. null — счётчика нет (превью, экран без данных).
     ownCount: Int? = null,
     authorCount: Int? = null,
-    lastSyncLabel: String? = null,
-    // Результат последней проверки авторской базы («Проверено: 28 рецептов,
-    // новых нет»). Стоит в карточке до того, как базу загрузят или проверят
-    // заново — чтобы человек видел, есть ли смысл жать «Загрузить».
-    checkLabel: String? = null,
     onExportDatabase: () -> Unit = {},
     onImportDatabase: () -> Unit = {},
-    // Авторская база ходит в сеть — пока идёт запрос, обе кнопки карточки
-    // заняты, а нажатая говорит, чем занята: «Проверяю…» или «Загружаю…».
-    authorBaseBusy: AuthorBaseBusy = AuthorBaseBusy.None,
-    onCheckAuthorBase: () -> Unit = {},
-    onDownloadAuthorBase: () -> Unit = {},
+    // Пользователь ввёл новую ссылку на авторскую базу (кнопка «Обновить
+    // ссылку»): App разбирает её в id, сохраняет и дальше качает по ней.
+    // Синхронизация авторской базы — тихая и идёт при запуске, поэтому
+    // кнопок «Проверить новые» / «Загрузить авторскую базу» здесь больше нет.
+    onAuthorBaseLink: (String) -> Unit = {},
+    // Текущая ссылка на авторскую базу — показывается в карточке и в
+    // диалоге «Обновить ссылку», чтобы видно было, на что меняешь.
+    authorBaseUrlLabel: String? = null,
     onMenuClick: () -> Unit = {},
     authorMode: Boolean = false,
     onAuthorPassword: (String) -> Unit = {},
@@ -139,6 +128,12 @@ fun OptionsScreen(
     // авторские рецепты снова становятся неприкосновенными — правки,
     // удаление и создание авторских рецептов отключаются.
     var logoutStep by remember { mutableStateOf(LogoutStep.None) }
+
+    // Диалог «Обновить ссылку»: открыт ли, что в поле ввода. Отдельного шага
+    // подтверждения нет — ввод ссылки сам является подтверждением, а о
+    // результате скажет App (уведомлением).
+    var linkDialogOpen by remember { mutableStateOf(value = false) }
+    var linkValue by remember { mutableStateOf(value = "") }
     Scaffold(
         modifier = modifier,
         containerColor = Color.Transparent,
@@ -290,38 +285,28 @@ fun OptionsScreen(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(ScDimens.ItemGap),
                     ) {
+                        // Авторская база качается сама при запуске — кнопок
+                        // «Проверить новые» и «Загрузить авторскую базу»
+                        // больше нет. Осталась одна аварийная: если автор
+                        // перезалил файл на Диск (новый id) — вставить новую
+                        // ссылку, без обновления приложения.
                         DatabaseButton(
-                            label = if (authorBaseBusy == AuthorBaseBusy.Check) {
-                                "Проверяю…"
-                            } else {
-                                "Проверить новые"
+                            label = "Обновить ссылку",
+                            onClick = {
+                                // Поле каждый раз чистое: старая ссылка уже
+                                // отработала или не нужна — вставлять новую.
+                                linkValue = ""
+                                linkDialogOpen = true
                             },
-                            enabled = authorBaseBusy == AuthorBaseBusy.None,
-                            onClick = onCheckAuthorBase,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        DatabaseButton(
-                            label = if (authorBaseBusy == AuthorBaseBusy.Download) {
-                                "Загружаю…"
-                            } else {
-                                "Загрузить авторскую базу"
-                            },
-                            enabled = authorBaseBusy == AuthorBaseBusy.None,
-                            onClick = onDownloadAuthorBase,
                             modifier = Modifier.fillMaxWidth(),
                         )
 
-                        if (checkLabel != null) {
+                        // Какая ссылка стоит сейчас — мелкой справкой под
+                        // кнопкой: видно, что подменить. Сокращаем до домена и
+                        // конца адреса: полная строка в карточку не влезет.
+                        if (authorBaseUrlLabel != null) {
                             Text(
-                                text = checkLabel,
-                                style = ScText.main,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-
-                        if (lastSyncLabel != null) {
-                            Text(
-                                text = lastSyncLabel,
+                                text = "Сейчас: " + shortenUrl(authorBaseUrlLabel),
                                 style = ScText.main,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -490,6 +475,41 @@ fun OptionsScreen(
         }
     }
 
+    // Диалог «Обновить ссылку» на авторскую базу. Поле одно, без
+    // подтверждения второго шага: вставка новой ссылки и есть подтверждение.
+    // Что ссылка распознана и что база переключилась — скажет App.
+    if (linkDialogOpen) {
+        ScDialog(onDismissRequest = { linkDialogOpen = false }) {
+            DialogText("Новая ссылка на базу", style = DialogTitle)
+            // Строка «сейчас: …» — чтобы видно было, на что меняешь. Стоит
+            // до поля, а не после: потом человек видит уже то, что ввёл.
+            if (authorBaseUrlLabel != null) {
+                Text(
+                    text = "Сейчас: " + shortenUrl(authorBaseUrlLabel),
+                    style = ScText.main,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            ScTextField(
+                value = linkValue,
+                onValueChange = { linkValue = it },
+                textStyle = ScText.main,
+                placeholder = "https://drive.google.com/file/d/…",
+                contentDescription = "Ссылка на авторскую базу",
+                modifier = Modifier.fillMaxWidth(),
+            )
+            DialogButtons(
+                // Пустую ссылку не отправляем: без неё и разбирать нечего.
+                confirmEnabled = linkValue.isNotBlank(),
+                confirm = "Обновить" to {
+                    linkDialogOpen = false
+                    onAuthorBaseLink(linkValue.trim())
+                },
+                dismiss = "Отмена" to { linkDialogOpen = false },
+            )
+        }
+    }
+
     // Сообщение о судьбе базы — не снекбар внизу между кнопок (его легко не
     // заметить), а такое же предупреждение, как остальные в приложении: одно
     // сообщение и кнопка «OK». Пока висит, затемняет экран; статус живёт в App
@@ -588,6 +608,24 @@ private fun OptionButton(
             tint = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.size(iconSize),
         )
+    }
+}
+
+/**
+ * Сокращает ссылку до читаемой справки: ``drive.google.com/…/1fkZzgNZ…``.
+ *
+ * Полный URL в карточку не влезет, а видеть надо ровно две вещи: чей это
+ * хост и какой файл. Если строка короткая — отдаём как есть.
+ */
+private fun shortenUrl(url: String): String {
+    val noScheme = url.removePrefix("https://").removePrefix("http://")
+    if (noScheme.length <= 48) return noScheme
+    val host = noScheme.substringBefore('/')
+    val tail = noScheme.substringAfterLast('/').substringBefore('?')
+    return if (tail.isEmpty()) {
+        host + "…"
+    } else {
+        host + "/…/" + tail.take(12) + if (tail.length > 12) "…" else ""
     }
 }
 

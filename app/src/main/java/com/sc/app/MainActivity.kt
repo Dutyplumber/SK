@@ -2,6 +2,7 @@ package com.sc.app
 
 import android.graphics.Color
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -30,6 +31,10 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = barStyle,
             navigationBarStyle = barStyle,
         )
+        // Экран не гаснет, пока окно приложения на виду: на кухне руки заняты,
+        // а рецепт нужно читать — не будить же телефон каждые полминуты.
+        // Флаг живёт у окна: ушёл из приложения — экран снова гасится как обычно.
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         setContent {
             App()
         }
