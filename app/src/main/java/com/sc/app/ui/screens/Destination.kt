@@ -41,12 +41,22 @@ data class RecipeEditorKey(
     val copyOf: String? = null,
 ) : NavKey
 
-/**
- * «Корзина» — список удалённых рецептов с возможностью вернуть рецепт.
+/** «Корзина» — список удалённых рецептов с возможностью вернуть рецепт.
  * Фильтров и поиска нет: это просто список.
  */
 @Serializable
 data object TrashKey : NavKey
+
+/**
+ * «База продуктов» — пробный экран: поиск по встроенной базе КБЖУ
+ * (`assets/products.db`).
+ */
+@Serializable
+data object ProductsKey : NavKey
+
+/** «Продукт» — карточка одного продукта из базы КБЖУ (КБЖУ на 100 г). */
+@Serializable
+data class ProductDetailKey(val productId: Long) : NavKey
 
 /**
  * «Рецепт» — экран одного рецепта. id — это название рецепта, тот же ключ,

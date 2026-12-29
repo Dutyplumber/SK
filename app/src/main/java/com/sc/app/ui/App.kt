@@ -45,6 +45,10 @@ import com.sc.app.ui.components.rememberSkDrawerState
 import com.sc.app.ui.screens.DatabaseStatus
 import com.sc.app.ui.screens.OptionsDestination
 import com.sc.app.ui.screens.OptionsKey
+import com.sc.app.ui.screens.ProductDetailKey
+import com.sc.app.ui.screens.ProductDetailScreen
+import com.sc.app.ui.screens.ProductsKey
+import com.sc.app.ui.screens.ProductsSearchScreen
 import com.sc.app.ui.screens.RecipeBaseDestination
 import com.sc.app.ui.screens.RecipeBaseKey
 import com.sc.app.ui.screens.RecipeDetailDestination
@@ -656,6 +660,22 @@ fun App() {
                                             recipesRepository.deleteForever(recipe.id)
                                         }
                                     },
+                                )
+                            }
+                            // Пробный экран: поиск по встроенной базе КБЖУ.
+                            entry<ProductsKey> {
+                                ProductsSearchScreen(
+                                    onMenuClick = openDrawer,
+                                    onProductClick = { product ->
+                                        backStack.add(ProductDetailKey(product.id))
+                                    },
+                                )
+                            }
+                            // Карточка продукта из базы КБЖУ (КБЖУ на 100 г).
+                            entry<ProductDetailKey> { key ->
+                                ProductDetailScreen(
+                                    productId = key.productId,
+                                    onBackClick = { backStack.removeLastOrNull() },
                                 )
                             }
                             entry<OptionsKey> {

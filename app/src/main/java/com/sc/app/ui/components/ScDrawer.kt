@@ -41,6 +41,7 @@ import androidx.activity.compose.BackHandler
 import androidx.navigation3.runtime.NavKey
 import com.sc.app.R
 import com.sc.app.ui.screens.OptionsKey
+import com.sc.app.ui.screens.ProductsKey
 import com.sc.app.ui.screens.RecipeBaseKey
 import com.sc.app.ui.screens.RecipeEditorKey
 import com.sc.app.ui.screens.StartKey
@@ -77,6 +78,8 @@ val ScDrawerEntries = listOf(
     // «Новый рецепт» — действие с базы, поэтому кладётся на неё: «назад» с
     // редактора возвращает к списку рецептов.
     DrawerEntry(RecipeEditorKey(), "Новый рецепт", "Добавить в базу", under = RecipeBaseKey),
+    // Пробный экран: поиск по базе КБЖУ (пока только названия).
+    DrawerEntry(ProductsKey, "База продуктов", "Поиск по КБЖУ", under = StartKey),
     DrawerEntry(OptionsKey, "Опции", "Размер текста", under = StartKey),
 )
 
